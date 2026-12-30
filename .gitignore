@@ -1,15 +1,41 @@
-# Build output
-bin/
-obj/
+# Window pictures the app writes in --screenshot mode for checks.
+/multifariousInstaller/shots/
+
+# Installers.  Kept on disk, not in the repository.
+[Rr]eleases/
+
+## Build results
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+artifacts/
+[Ll]ogs/
 TestResults/
 publish/
 
-# Visual Studio and user files
+## Visual Studio / Rider / VS Code
 .vs/
+.idea/
 *.user
 *.suo
-*.csproj.user
+*.userprefs
+.vscode/
 
-# Local secrets and data
+## NuGet
+*.nupkg
+packages/
+
+## Local secrets and data
 .env
 App_Data/
+
+## Local instructions for one computer
+CLAUDE.local.md
+
+## Kept on the development machine, not in the repository
+Docs/Research/
+Docs/Build_Progress/
+Docs/Build_Progress_Archive/

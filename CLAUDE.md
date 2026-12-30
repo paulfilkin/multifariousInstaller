@@ -1,0 +1,84 @@
+# multifariousInstaller - project instructions
+
+multifariousInstaller builds Windows installers from Inno Setup scripts (`.iss`) without Inno Setup.  It is for multifarious's own projects: it reads their existing scripts and supports what they use.  It has an application (script editor, compile, output), a command-line compiler for build and release tools, and a setup engine that is the program inside every installer.
+
+Read `Docs/Design/TDD_multifariousInstaller.md` before changing anything structural.  The research is in `Docs/Research/` (local only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructions for this computer.
+
+## Constraints
+
+- Written from Inno Setup's public documentation and the behaviour of its installers.  Never read, copy or decompile Inno Setup's source or binaries.  The only Inno Setup content in the product is its message files, unmodified (TDD 11).
+- Nothing may need Inno Setup installed, at build time or run time.
+- The setup engine and anything it references must compile with NativeAOT: no WPF, no reflection, no code made at run time, Windows functions through `LibraryImport`.
+- An installer made here upgrades an Inno Setup-made installation in place: the same uninstall key, `unins000.exe`, switches and exit codes (TDD 6 and 10).
+- A script feature that isn't supported stops the compile with the line and the feature.  Never pass one over.
+
+## Repository layout
+
+```
+multifariousInstaller.sln
+multifariousInstaller\            the application: WPF, net10.0-windows
+  App.xaml(.cs)                   start-up order and the command line (CommandLine)
+  MainWindow.xaml(.cs)            top bar, body, status bar; zoom; window placement
+  Core\Log.cs                     the log, %LocalAppData%\multifariousInstaller\Logs
+  Resources\Strings.resx          every interface string
+  Ui\ThemeManager.cs, ThemeFonts.cs, Theme.xaml, Themes\   palettes, styles, type
+  Ui\UiKit.cs, MessageDialog.cs, AboutWindow.cs            building blocks and windows
+  Ui\LanguageManager.cs, Zoom.cs, WindowFit.cs, Shortcuts.cs, ShortcutTable.cs, AppSettings.cs
+  Ui\ScreenshotRunner.cs, AccessibilityReport.cs           the checks' pictures and report
+engine\                           the setup engine: NativeAOT, no packages
+  Program.cs                      start; /CHECK
+  SelfCheck.cs, Win32.cs          the self-check; Windows functions
+Docs\Design\TDD_multifariousInstaller.md
+Docs\CHANGELOG_multifariousInstaller.md
+Releases\                         installers; untracked
+```
+
+Planned, not made yet (TDD 3): `setup\` (script reader, messages, Pascal subset, package, compiler), `cli\` (command-line compiler), `tests\`.
+
+The interface files under `Ui\` came from vocabula and are kept close to it.  A fix to one of them is worth making in both.
+
+## Build
+
+```
+dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo
+```
+
+0 errors.  One warning until the .NET SDK is updated: NU1903 on the engine (TDD 12).  No other warning is acceptable.
+
+The engine, as it goes into installers:
+
+```
+dotnet publish engine\multifariousInstaller.Engine.csproj -c Release
+engine\bin\Release\net10.0-windows\win-x64\publish\multifariousInstaller.Engine.exe /CHECK
+```
+
+`/CHECK` ends with exit code 0 when the published engine starts and can make its window.
+
+The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
+
+```
+dotnet run --no-build --project multifariousInstaller\multifariousInstaller.csproj -- --screenshot multifariousInstaller\shots\main-light.png --theme light
+```
+
+The version is `<Version>` in `multifariousInstaller\multifariousInstaller.csproj` and `engine\multifariousInstaller.Engine.csproj`.  There are no tests and no release process yet.
+
+## Working rules for this project
+
+- The repository is public, under the MIT licence.  Write every file, commit, issue and pull request to the public-repository rules from the start: no people's names, no local paths, no private projects by name, and real scripts stay off the repository.
+- No packages without asking.  The application and the engine have none.  Agreed for the tests project only: `xunit.v3`, `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk` (TDD 9.1).
+- Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from what it reports when it has no installer data.
+- Colours only through `DynamicResource` from `Ui\Themes\*.xaml`; a new key goes in all three palettes.
+- Every window: `UiKit.Typeface(this)`, `LanguageManager.Prepare(this)`, `ThemeManager.ApplyTitleBar(this)`, and `Zoom.Prepare(this)` last.  Never set `FontFamily` to a face; use the `UiFont`, `DisplayFont` and `CodeFont` resources.
+- Messages through `MessageDialog.Show`, never `MessageBox.Show`.
+- Shortcuts are defined in `ShortcutTable` and nowhere else.
+- A control without text has an `AutomationProperties.Name`.
+- Own graphics only.  Vocabula's mark is vocabula's.
+- A change to what scripts can use, or to setup's switches or exit codes, changes TDD 4 or 6 in the same branch.
+
+## Things that will catch you out
+
+- Publishing the engine fails at the link step with "'vswhere.exe' is not recognized" when Visual Studio's installer folder isn't on `PATH` (seen from the Claude desktop app's shell, 30 December 2026).  Add `C:\Program Files (x86)\Microsoft Visual Studio\Installer` to `PATH` for that command.
+- The engine run with no switch shows a message box and waits for OK.  In a script or a check, run it with `/CHECK`.
+- A program started from the Claude desktop app's terminal sees a redirected `%AppData%`.  Use `--settings <file>` with a scratch file there, and never write the real settings from it.
+- Inno Setup's help at `jrsoftware.org/ishelp/index.php?topic=<name>` returns an empty frame to a fetch.  The text is at `jrsoftware.org/ishelp/topic_<name>.htm`, for example `topic_setupexitcodes.htm` and `topic_setupcmdline.htm`.
+- `--screenshot` and `--a11y-report` read no settings and write no log.  A run that fails writes `<file>.error.txt` beside the file asked for.

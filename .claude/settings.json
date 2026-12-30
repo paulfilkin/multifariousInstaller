@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet run --no-build --project multifariousInstaller/multifariousInstaller.csproj -- --screenshot *)",
+      "PowerShell(dotnet run --no-build --project multifariousInstaller\\multifariousInstaller.csproj -- --screenshot *)",
+      "Bash(dotnet run --no-build --project multifariousInstaller/multifariousInstaller.csproj -- --a11y-report *)",
+      "PowerShell(dotnet run --no-build --project multifariousInstaller\\multifariousInstaller.csproj -- --a11y-report *)",
+      "Bash(dotnet publish engine/multifariousInstaller.Engine.csproj -c Release)",
+      "PowerShell(dotnet publish engine\\multifariousInstaller.Engine.csproj -c Release)"
+    ]
+  }
+}

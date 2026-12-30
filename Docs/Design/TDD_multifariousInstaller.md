@@ -1,0 +1,330 @@
+# multifariousInstaller - technical design
+
+multifariousInstaller builds Windows installers from Inno Setup scripts (`.iss`) without Inno Setup.  It is for the installers multifarious makes: it reads the scripts those projects already have, and supports what they use, not everything Inno Setup does.
+
+Status, 30 December 2026: the repository, the application's shell and the setup engine's skeleton exist.  Everything in sections 4 to 7 is designed here and not built.  A section marked *planned* describes what an issue will build; change the section in the same branch as the code.
+
+## 1. Purpose and scope
+
+**In scope**
+
+- Reading the 25 scripts in use (section 4), with an error naming the line for anything not supported.
+- A setup program with a wizard, silent installation (section 6), an uninstaller, and upgrades in place over installations made by Inno Setup (section 10).
+- A compiler that makes one setup exe from a script, as a library, a command-line program and the application.
+- An application to edit a script, compile it and read the output (section 8).
+
+**Out of scope**
+
+Inno Setup features the scripts don't use: `[Types]`, `[Components]`, `[Dirs]`, `[INI]`, `[Registry]` value types other than `string` and `none`, disk spanning, encryption, licence and information pages, the download page, signing from the script (`SignTool`), 32-bit and ARM64 setup programs, and Pascal Script beyond section 4.6.  Each stops the compile with an error that names the line and the feature.  Nothing is passed over in silence.
+
+**Independence.**  The program is written from Inno Setup's public documentation and from how its installers behave.  No Inno Setup source or binary is used, and Inno Setup need not be installed.  The only Inno Setup content in the product is its message files (section 11).
+
+## 2. Technology
+
+| | |
+|---|---|
+| Language and runtime | C#, .NET 10 |
+| Application | WPF with the Fluent theme, on vocabula's interface framework (section 8) |
+| Setup engine | NativeAOT, Windows' own controls through `LibraryImport`; x64 |
+| Packages | None in the application, the engine or the library.  The tests project has three (section 9.1) |
+| Targets | Windows 10 and 11, x64 (and ARM64 through Windows' x64 emulation) |
+
+The engine is published with NativeAOT so an installer needs no .NET runtime on the computer it runs on.  The skeleton publishes at 0.75 MB; the working estimate for the finished engine is 3 MB.  The engine has its own manifest: common controls version 6, per-monitor DPI awareness, long paths, and `asInvoker` (section 5.4).
+
+## 3. Repository layout
+
+```
+multifariousInstaller.sln
+multifariousInstaller\      the application (WPF)                         exists
+engine\                     the setup engine (NativeAOT)                  skeleton
+setup\                      script reader, model, messages, Pascal        planned
+                            subset, package format, compiler; no UI
+cli\                        the command-line compiler                     planned
+tests\                      unit tests                                    planned
+Docs\Design\                this file
+Docs\CHANGELOG_multifariousInstaller.md
+Releases\                   installers; untracked
+```
+
+`setup\` is a class library with no UI and nothing NativeAOT can't compile, because the engine uses its script model, message reader and Pascal subset at install time, and the application and `cli\` use its reader and compiler.  The projects are named `multifariousInstaller.Setup`, `multifariousInstaller.Engine` and so on, with namespaces under `MultifariousInstaller`.
+
+## 4. The script *(planned)*
+
+What follows is the whole of what the 25 scripts use, from a survey of them on 30 December 2026.
+
+### 4.1 Preprocessor
+
+`#define Name "value"` and `#define Name`, `#ifndef` / `#endif`, `#include "file"`, and `{#Name}` anywhere in a line.  `/DName=value` on the compiler's command line defines a name before the script is read, so `#ifndef` gives a default (HoboLibris passes `/DAppVersion=`).  Not supported: expressions, functions, `#if`, `#for`, `#sub`, macros.
+
+### 4.2 Sections and parameters
+
+| Section | Parameters | Flags and types |
+|---|---|---|
+| `[Setup]` | section 4.3 | |
+| `[Languages]` | `Name`, `MessagesFile` | |
+| `[CustomMessages]` | `Name=text`, `lang.Name=text` | |
+| `[Tasks]` | `Name`, `Description`, `GroupDescription`, `Flags` | `unchecked` |
+| `[Files]` | `Source`, `DestDir`, `Flags` | `ignoreversion`, `recursesubdirs`, `createallsubdirs` |
+| `[Icons]` | `Name`, `Filename`, `WorkingDir`, `IconFilename`, `Parameters`, `Comment`, `Tasks` | |
+| `[Registry]` | `Root`, `Subkey`, `ValueType`, `ValueName`, `ValueData`, `Flags`, `Tasks` | types `string`, `none`; `uninsdeletekey`, `uninsdeletekeyifempty`, `uninsdeletevalue` |
+| `[Run]` | `Filename`, `Description`, `Flags`, `Check` | `nowait`, `postinstall`, `skipifsilent` |
+| `[InstallDelete]`, `[UninstallDelete]` | `Type`, `Name` | `files`, `filesandordirs`, `dirifempty` |
+| `[Code]` | section 4.6 | |
+
+`Source` takes wildcards.  `compiler:` in a path is the folder holding the bundled message files (section 11).
+
+### 4.3 `[Setup]` directives
+
+`AllowNoIcons`, `AppComments`, `AppCopyright`, `AppId`, `AppMutex`, `AppName`, `AppPublisher`, `AppPublisherURL`, `AppSupportURL`, `AppUpdatesURL`, `AppVerName`, `AppVersion`, `ArchitecturesAllowed`, `ArchitecturesInstallIn64BitMode`, `ChangesAssociations`, `CloseApplications`, `Compression`, `DefaultDirName`, `DefaultGroupName`, `DisableDirPage`, `DisableProgramGroupPage`, `DisableWelcomePage`, `MinVersion`, `OutputBaseFilename`, `OutputDir`, `PrivilegesRequired`, `PrivilegesRequiredOverridesAllowed`, `SetupIconFile`, `ShowLanguageDialog`, `SolidCompression`, `UninstallDisplayIcon`, `UninstallDisplayName`, `UsePreviousAppDir`, `VersionInfoDescription`, `VersionInfoVersion`, `WizardStyle`.
+
+A directive not in this list is an error unless it is set to Inno Setup's default, which is accepted and ignored.  `Compression` and `SolidCompression` are read and accepted; the package has one compression of its own (section 7.2).  `ArchitecturesAllowed` and `ArchitecturesInstallIn64BitMode` accept `x64compatible` and `x64`.  `WizardStyle` is accepted; the wizard has one style (section 5.1).
+
+### 4.4 Constants
+
+`{app}`, `{group}`, `{sys}`, `{uninstallexe}`, `{userappdata}`, `{userprograms}`, `{userstartup}`, `{commondesktop}`, `{autopf}`, `{autoprograms}`, `{autodesktop}`, `{cm:Name}` and `{cm:Name,argument}`, `{param:Name|default}`, and `{{` for a brace.  The `auto` constants are the per-user folder in a per-user installation and the all-users folder otherwise.  The other documented folder constants (`{localappdata}`, `{tmp}`, `{win}`, `{commonpf}`, `{userdesktop}` and so on) cost little and are included.
+
+### 4.5 Messages
+
+A language is a `.isl` file: `[LangOptions]`, `[Messages]` and `[CustomMessages]`.  The reader takes the encoding from the file (UTF-8 with a byte-order mark, or the code page `LangOptions` names).  `[CustomMessages]` in the script add to or replace a language's, with a `lang.` prefix for one language.  Setup's language is `/LANG`, else the language dialog when `ShowLanguageDialog=yes`, else the one matching Windows' display language, else the first in `[Languages]`.
+
+### 4.6 `[Code]`: the Pascal subset
+
+Fifteen scripts have `[Code]`.  An interpreter runs it; there is no compile to native code.
+
+- **Language:** `const`, global and local `var`, `function` and `procedure` with parameters (`var` parameters included) and `Result`, `begin`/`end`, `if`/`then`/`else`, `for`/`to`/`do`, `while`, `repeat`/`until`, `Break`, `Exit`, integer, Boolean and string expressions, `and`/`or`/`not` (bitwise on integers), string concatenation and comparison, comments in all three forms.
+- **Types:** `Integer`, `Cardinal`, `LongInt`, `LongWord`, `Boolean`, `String`, `THandle`.
+- **Imports:** `external 'Name@library.dll stdcall'`.  On x64 every argument and result the scripts use is an integer, a handle or a string, so a call goes through a function pointer of that many pointer-sized arguments; no code is generated at run time.  Floating-point arguments are not supported.
+- **Events:** `InitializeSetup`, `DeinitializeSetup`, `CurStepChanged` (`ssInstall`, `ssPostInstall`, `ssDone`), `CurPageChanged`, `InitializeUninstall`, `CurUninstallStepChanged` (`usUninstall`, `usPostUninstall`), and functions named in a `Check:` parameter.
+- **Support functions:** `WizardSilent`, `WizardSelectTasks`, `WizardIsTaskSelected`, `UninstallSilent`, `ExpandConstant`, `ParamCount`, `ParamStr`, `Exec`, `ExecAsOriginalUser`, `MsgBox`, `Log`, `Sleep`, `CheckForMutexes`, `FileExists`, `DirExists`, `DeleteFile`, `DelTree`, `RegQueryStringValue`, `RemoveQuotes`, `AddBackslash`, `ExtractFileDir`, `Pos`, `Copy`, `Length`, `UpperCase`, `LowerCase`, `Trim`, `IntToStr`, `StrToIntDef`, with the constants they take (`wpSelectTasks` and the other page ids, `ewWaitUntilTerminated`, `SW_HIDE`, `mbConfirmation`, `MB_YESNO`, `MB_DEFBUTTON2`, `IDYES`, `HKCU`, `HKLM`).
+
+A name the interpreter doesn't know is a compile error with its line, not a failure during an installation.  DVT Reminder's script is the hardest and is the acceptance test for this section.
+
+## 5. The setup engine *(skeleton)*
+
+One program is the setup, and a copy of it in the installation folder is the uninstaller.  With no installer data attached it reports that and ends with exit code 1.  `/CHECK` is its self-check (section 9.2).
+
+### 5.1 The wizard
+
+Pages, in order, each shown only where the script calls for it: language dialog, Welcome, Select Destination Location, Select Start Menu Folder, Select Additional Tasks, Ready to Install, Preparing to Install, Installing, Finished (with the `postinstall` entries of `[Run]` as tick boxes).  The pages are a native window with Windows' own controls, so they scale per monitor, mirror for right-to-left languages and are read by screen readers without extra work.  The header takes the application's palette (the teal top bar); the controls keep Windows' own colours, which follow a contrast theme.  All text comes from the language's messages.
+
+### 5.2 Installing
+
+1. `InitializeSetup`, then the `AppMutex` check.
+2. The previous installation, if there is one (section 10): its folder, group and tasks are the defaults.
+3. Preparing to Install: programs using files that will be replaced (`CloseApplications`, through Windows' Restart Manager) are closed, and started again at the end.
+4. `CurStepChanged(ssInstall)`; `[InstallDelete]`; files; shortcuts; registry; the uninstaller and the uninstall entry; `ChangesAssociations` tells Windows that file associations changed.
+5. `CurStepChanged(ssPostInstall)`; `[Run]` entries without `postinstall`; then the Finished page and its `postinstall` entries.
+6. `CurStepChanged(ssDone)`; `DeinitializeSetup`.
+
+A failure part-way rolls back what this run did.
+
+### 5.3 The uninstaller
+
+`unins000.exe` in the installation folder, with a record of everything the installation made.  It copies itself to the temporary folder and runs from there, so it can delete its own folder.  It removes what the record lists, applies the `uninsdelete` registry flags and `[UninstallDelete]`, and runs `InitializeUninstall` and `CurUninstallStepChanged`.  An upgrade adds to the record; it never starts a second uninstaller.
+
+### 5.4 Privileges
+
+`PrivilegesRequired=lowest` installs for the person running it: their profile, `HKCU`, no elevation.  `admin` installs for all users, and the engine starts itself again elevated, as its own manifest is `asInvoker`.  `PrivilegesRequiredOverridesAllowed=dialog` asks which, and `/ALLUSERS` and `/CURRENTUSER` answer without asking.
+
+## 6. Silent installation *(planned)*
+
+The programs' own updaters and IT deployment tools install silently, so silent installation is designed and checked in its own right.  DVT Reminder's IT deployment guide and its script are the reference: what the guide tells an administrator must be true of an installer made here.
+
+### 6.1 Switches
+
+Switches are case-insensitive and start with `/`.
+
+| Switch | Effect |
+|---|---|
+| `/SILENT` | No wizard; the progress window and error messages are shown |
+| `/VERYSILENT` | No window at all; error messages are still shown unless suppressed |
+| `/SUPPRESSMSGBOXES` | Setup's own message boxes are not shown and take a fixed answer (section 6.2).  Only with one of the two above |
+| `/NORESTART` | Never restart Windows, whatever the installation asks |
+| `/RESTARTEXITCODE=n` | The exit code when the installation succeeded and Windows needs a restart; 0 without it |
+| `/DIR="path"` | The installation folder |
+| `/GROUP="name"`, `/NOICONS` | The Start menu folder; no Start menu folder |
+| `/TASKS="a,b"` | These tasks only |
+| `/MERGETASKS="a,!b"` | These changes to the default or remembered tasks |
+| `/LANG=name` | The language, by its `[Languages]` name |
+| `/LOG`, `/LOG="file"` | Write a log: in the temporary folder, or to the file named |
+| `/CLOSEAPPLICATIONS`, `/NOCLOSEAPPLICATIONS` | Close programs using the files, or don't |
+| `/FORCECLOSEAPPLICATIONS`, `/NOFORCECLOSEAPPLICATIONS` | Close them without waiting for them, or don't |
+| `/LOGCLOSEAPPLICATIONS` | More in the log about closing programs |
+| `/RESTARTAPPLICATIONS`, `/NORESTARTAPPLICATIONS` | Start the closed programs again afterwards, or don't |
+| `/ALLUSERS`, `/CURRENTUSER` | Section 5.4 |
+| `/NOCANCEL` | No Cancel button during a `/SILENT` installation |
+| `/SP-` | Accepted; there is no opening question to turn off |
+| `/Name=value` | Any other switch is kept for the script: `{param:Name\|default}` and `ParamStr` |
+
+The projects' own updaters pass `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`, some with `/CLOSEAPPLICATIONS`.  One passes `/RELAUNCH`, read with `{param:RELAUNCH|no}`.  About ten scripts read `/DesktopIcon=1`, `/RunAtStartup=1` and `/FileAssociations=1` in `[Code]` and tick the matching tasks, which needs `CurPageChanged(wpSelectTasks)` to run in a silent installation as it does in Inno Setup, with the pages passed through unseen.
+
+An unknown switch is not an error.  `/LOADINF`, `/SAVEINF`, `/TYPE`, `/COMPONENTS`, `/PASSWORD`, `/NOSTYLE`, `/REDIRECTIONGUARD` and `/NOREDIRECTIONGUARD` are accepted and ignored, since the scripts have nothing for them to act on.  `/HELP` and `/?` list the switches and end with exit code 0.
+
+The table is Inno Setup's own list, from its help (Setup Command Line Parameters, read 30 December 2026).
+
+### 6.2 What a silent installation does
+
+- It takes the defaults a person would get by pressing Next: the remembered folder and tasks on an upgrade, the script's defaults otherwise, then the switches.
+- `[Run]` entries marked `skipifsilent` are skipped; the others run, their `Check:` functions asked first.
+- With `CloseApplications` on, programs using the files are closed and restarted without a question.
+- Setup's own message boxes take a fixed answer under `/SUPPRESSMSGBOXES`, as Inno Setup documents: Yes to keep a newer file, No to overwrite an existing one, Abort for Abort/Retry, Cancel for Retry/Cancel, Yes to carry on past a warning (disk space, the folder exists), and the recommended choice for the `PrivilegesRequiredOverridesAllowed` question.
+- `MsgBox` in `[Code]` is not suppressed: Inno Setup shows it in a silent installation whatever the switches, and so does this engine.  A script that must stay silent tests `WizardSilent` or `UninstallSilent` first, as DVT Reminder's does.  `SuppressibleMsgBox`, which is suppressed and takes a default, is not in the subset (section 4.6) because no script uses it; add it with the first script that does.
+- Setup's own boxes never wait for a person under `/SUPPRESSMSGBOXES`.  A silent installation that can't go on ends with an exit code.
+
+### 6.3 Running copies
+
+Setup and the uninstaller must not replace a program that is running.  Three mechanisms, in the order they act:
+
+1. The script's own `[Code]`, in `InitializeSetup` and `InitializeUninstall`.  DVT Reminder sets the program's exit event, waits five seconds for its mutex to go, then uses `taskkill`.
+2. `AppMutex`, checked after `InitializeSetup`.  A wizard asks the person to close the program and try again; a silent installation ends with exit code 1 and changes nothing.
+3. `CloseApplications`, at Preparing to Install.
+
+Where setup closed a running copy it starts the new one at the end, in a silent installation too (a `[Run]` entry with a `Check:`), and if setup stops without installing, `DeinitializeSetup` starts the old copy again.
+
+### 6.4 Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Installed |
+| 1 | Setup could not start: no installer data, a bad switch value, `InitializeSetup` returned False, or `AppMutex` found a running copy in a silent installation |
+| 2 | Cancelled in the wizard before installing began |
+| 3 | A fatal error while preparing to move to the next phase |
+| 4 | A fatal error while installing |
+| 5 | Cancelled while installing, or Abort chosen at an Abort/Retry question |
+| 7 | Preparing to Install found the installation can't go ahead |
+| 8 | As 7, and Windows must be restarted first |
+
+These are Inno Setup's, from its help (Setup Exit Codes, read 30 December 2026).  Its code 6, ended by the debugger, has no use here.  Any code but 0 means setup did not finish, and a caller should treat a code it doesn't know that way.  The reasons given for code 1 beyond "could not start" are from DVT Reminder's design and are confirmed against an Inno Setup-made installer when this is built.
+
+DVT Reminder's IT deployment guide gives 3 as "Fatal error during install" and 4 as "Install not possible (e.g. architecture mismatch)".  That doesn't match Inno Setup's help: a fatal error while installing is 4, and an installation that can't go ahead is 1 or 7.  The guide is DVT Reminder's to correct.
+
+### 6.5 The log
+
+`/LOG` writes what a person diagnosing a failed deployment needs: the switches, the account and whether it is elevated, the language, each event function called and its result, each file, shortcut and registry value written or skipped and why, each program run and its exit code, lines from `Log()` in `[Code]`, and the exit code.  A silent installation that fails without `/LOG` still records the failure in a log in the temporary folder.
+
+### 6.6 Deployment
+
+A per-user installer (`PrivilegesRequired=lowest`) installs for the account that runs it, also when run elevated or as SYSTEM, where it lands in that account's profile.  Deployment tools must run it as the user (Intune: install behaviour User).  The engine does not try to find "the real user".  The log's first lines name the account and the folder, so a wrong context shows at once.
+
+### 6.7 Silent uninstallation
+
+`unins000.exe /VERYSILENT /SUPPRESSMSGBOXES`, with `/SILENT`, `/NORESTART` and `/LOG` as for setup; these five are all the switches the uninstaller has.  `UninstallSilent` is true in `[Code]`, which is how a script skips its questions: DVT Reminder's asks about the person's settings only when it is false, and keeps them otherwise.
+
+Exit code 0 when uninstalled; any other code when it was cancelled or failed, and Inno Setup's help tells callers not to test for a particular one.  The process a caller started ends before the work is done, because the copy in the temporary folder does it (section 5.3).  A deployment tool that waits on `unins000.exe` therefore gets its exit code early, as it does from Inno Setup's uninstaller.
+
+### 6.8 Checks for this section
+
+Each on a clean user account, for DVT Reminder's script and vocabula's: `/VERYSILENT /SUPPRESSMSGBOXES` with no other switch; with `/DesktopIcon=1 /RunAtStartup=1`; with `/TASKS`; with `/DIR`; over an older version with the program running; with a copy that can't be closed (exit code 1, nothing changed); silent uninstall; and the same installer started by the program's own updater.
+
+## 7. The compiler *(planned)*
+
+### 7.1 What it does
+
+Reads the script (section 4), resolves `[Files]` sources against the script's folder, checks `[Code]`, compresses the files, and writes `OutputDir\OutputBaseFilename.exe`: a copy of the engine with the icon (`SetupIconFile`) and version details (`VersionInfo*`, `AppVersion`, `AppPublisher`, `AppCopyright`) set in its resources, followed by the installer data.
+
+### 7.2 The setup exe
+
+The installer data starts where the engine's own image ends, which the engine works out from its headers, and begins with a header giving its length and a checksum.  A signature added to the file afterwards therefore doesn't move it.  The data is the script's model, the messages for each language, the `[Code]` text, and the files in one compressed stream.
+
+Compression is Brotli at its highest level with a large window, which is part of .NET and needs no package.  `lzma`, `lzma2` and `lzma2/max` in a script choose nothing.  To measure in the compiler's issue: the size of DVT Reminder's and vocabula's installers against Inno Setup's.  If Brotli is much larger, LZMA needs a package or code of our own, which is decided on the compiler's issue before anything is added.
+
+### 7.3 The command line
+
+The release tool these projects use runs `<compiler> <script>` in the script's folder, reads the output, and takes exit code 0 as success and anything else as failure, then looks for the installer the script names.  The command-line compiler does the same job as `ISCC.exe` for that call:
+
+```
+mic <script.iss> [/DName=value] [/O<output folder>] [/F<output file name>] [/Q]
+```
+
+Exit code 0 for a compiled installer, 1 for a bad command line, 2 for a script that doesn't compile.  Errors are `file(line): message` lines.  `mic` is a working name.
+
+## 8. The application
+
+The script editor, compile and output, on the interface framework vocabula uses.  English only at first.
+
+### 8.1 Look
+
+Fluent controls, then a palette (`Ui/Themes/Light.xaml`, `Dark.xaml`, `HighContrast.xaml`), then the styles (`Ui/Theme.xaml`), put in the application's resources by `ThemeManager`.  Colours are reached only through `DynamicResource`, so a change of theme redraws open windows.  The palette is vocabula's: teal `#0E6E6E` and copper.  While Windows has a contrast theme on, the high-contrast palette is used whatever is chosen.  Type has three roles (`ThemeFonts`): interface, headings, and code for the editor and the output.  Windows are built in code, call `UiKit.Typeface`, `LanguageManager.Prepare` and `ThemeManager.ApplyTitleBar`, and use `MessageDialog`, never Windows' message box.  `WindowFit` keeps a window on its monitor after a move to one with other scaling.
+
+The program has no mark or icon of its own yet.  Vocabula's is not used: it is vocabula's artwork.
+
+### 8.2 Language
+
+Every string is in `Resources/Strings.resx`, keyed `Component_Purpose`.  `LanguageManager` sets the interface culture at start-up; a translation is a `Strings.<culture>.resx` and a line in `LanguageManager.Languages`.
+
+### 8.3 Zoom
+
+One level from 50 % to 300 % (`Zoom`), for the area below the top bar and every other window, with Ctrl+Plus, Ctrl+Minus, Ctrl+0 and Ctrl with the wheel.  Windows' text size multiplies into it.
+
+### 8.4 Keyboard shortcuts
+
+`ShortcutTable` is the one place a shortcut is defined; handlers ask `Shortcuts.Matches` or `Shortcuts.Run`, and tooltips come from `Shortcuts.Show`.  The settings keep only changes from the defaults.
+
+### 8.5 The main window
+
+A 56 px top bar (name, menu), the body, and a 30 px status bar (a message screen readers read out, and the version).  Today the body shows a note that scripts can't be opened yet.
+
+*Planned*, against an earlier prototype of the application, which needed Inno Setup's compiler to be installed:
+
+| The prototype has | Here |
+|---|---|
+| Script editor with colouring | In scope |
+| Compile, with the output pane | In scope; errors jump to their line |
+| Find and replace | In scope, as part of the editor |
+| Light and dark themes | In scope (section 8.1); no "classic" theme |
+| Recent scripts | In scope |
+| Options window | Later: theme, zoom and shortcuts need a Settings window |
+| A menu bar and a toolbar | Not used: the top bar and menu of section 8.5 |
+| Welcome window, Script Wizard | Not planned |
+| Files, registry and message box generators | Not planned |
+| Sign tools | Not planned: installers are signed after they are built, by the release tool |
+| Debugger, printing, autocomplete, folding (greyed out in the prototype) | Not planned |
+
+## 9. Build and checks
+
+### 9.1 Build and tests
+
+`dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo`.  The engine is published with `dotnet publish engine\multifariousInstaller.Engine.csproj -c Release`.
+
+Unit tests *(planned)* cover the library: every one of the 25 scripts parses; constants; the preprocessor; message files; the Pascal subset; the package written and read back.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
+
+### 9.2 Switches for checking
+
+The application:
+
+| Switch | Effect |
+|---|---|
+| `--screenshot file.png` | Open behind other windows, draw, save the window's picture, exit.  Reads no settings and writes no log |
+| `--a11y-report file.txt` | The same, writing what screen readers are given and the Tab order |
+| `--size 1280x820`, `--scale 2` | The picture's window size and resolution |
+| `--theme light\|dark\|system`, `--high-contrast` | The theme for this run |
+| `--language code`, `--zoom 125` | The language and zoom for this run |
+| `--settings file` | Read and write the preferences in that file, not the person's own |
+
+The engine: `/CHECK` loads Windows' controls, makes its window with a button and a progress bar without showing it, and ends with exit code 0, or 1 if any part failed.  It shows the published NativeAOT program starts and can make its interface.
+
+## 10. Installations made by Inno Setup
+
+The projects' users have installations made by Inno Setup.  An installer made here must upgrade them in place, and their existing shortcuts, uninstall entries and updaters must go on working.
+
+- **The uninstall entry** is `Software\Microsoft\Windows\CurrentVersion\Uninstall\<AppId>_is1`, under `HKCU` or `HKLM`, with the values Windows shows (`DisplayName`, `DisplayVersion`, `DisplayIcon`, `Publisher`, `InstallLocation`, `UninstallString`, `QuietUninstallString`, `InstallDate`, `EstimatedSize`, the URLs, `NoModify`, `NoRepair`) and Inno Setup's own: `Inno Setup: App Path`, `Inno Setup: Icon Group`, `Inno Setup: User`, `Inno Setup: Selected Tasks`, `Inno Setup: Deselected Tasks`, `Inno Setup: Language`, `Inno Setup: Setup Version`.  Setup reads these for the previous folder, group, tasks and language, and writes them, so a later installer of either kind finds them.
+- **The uninstaller** is `unins000.exe` in the installation folder, taking the switches of section 6.7.  IT documents and scripts name that path.
+- **Switches and exit codes** are section 6.
+
+**Open: the uninstall record.**  Inno Setup keeps its record in `unins000.dat`, in a format that isn't documented.  When an installer made here upgrades an Inno Setup installation, its uninstaller replaces `unins000.exe` and can't read that record, so files the older version installed and the newer one doesn't would be left behind on uninstall.  Options: (a) remove what the new installer lists and the installation folder if `[UninstallDelete]` covers it, accepting leftovers elsewhere; (b) at the takeover, record every file then in the installation folder as the installation's own; (c) read Inno Setup's record, which means working its format out.  Recommended: (b), with the old `unins000.dat` and `unins000.msg` removed.  Decided in the uninstaller's issue.
+
+**Checks:** for each script, install the last Inno Setup-made release, run the new installer over it (wizard and silent), confirm the folder and tasks carried over, run the program's updater, and uninstall from Settings › Apps.  Then the reverse: an Inno Setup-made installer over an installation made here.
+
+## 11. Third-party content *(planned)*
+
+Inno Setup's message files are bundled unmodified in `Languages\` beside the compiler: `Default.isl` and the 28 official translations, so `compiler:Languages\German.isl` in a script keeps working.  Vocabula's script adds Chinese (Simplified) from its own folder.  `license.txt` from Inno Setup goes with them, and `ThirdPartyNotices.txt` credits Jordan Russell, Martijn Laan and the translators.
+
+Inno Setup's licence (the `license.txt` installed with 6.5, and the copy on jrsoftware.org read on 30 December 2026) permits use "for any purpose, including commercial applications", alteration and redistribution, provided the notices are kept, the origin is not misrepresented and modified versions are marked.  The request on jrsoftware.org that commercial users buy a licence is about using Inno Setup's own compiler and IDE, and is not a term of `license.txt`.  Not read: the terms of unofficial translations, which are not bundled.
+
+multifariousInstaller itself is under the MIT licence (`LICENSE`), which allows commercial use.  The bundled message files stay under Inno Setup's licence.
+
+## 12. Risks
+
+- **Antivirus and SmartScreen.**  Inno Setup's setup stub is widely known; this engine is new, so its installers start with no reputation.  Signing the installers is the mitigation, and the first public release made with it should be watched.
+- **Behaviour not written down.**  Inno Setup's documentation doesn't cover every default.  Where a script depends on one, the check is the behaviour of an installer Inno Setup made, on a clean account, recorded in the issue.
+- **The .NET SDK on the build machine.**  SDK 10.0.100 publishes the engine with runtime 10.0.0, which has a known fault in its Brotli decoder (GHSA-p3jp-9v83-76w9, fixed in 10.0.14).  The engine will carry that decoder (section 7.2), so installers for release must be built with an updated SDK.  Until then the build shows warning NU1903.
