@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- Every user-visible string (TDD 8.2).  Keys are Component_Purpose.  English only for now; translations go in
+       Strings.<culture>.resx beside this file. -->
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <!-- The program -->
+  <data name="App_Name" xml:space="preserve"><value>multifariousInstaller</value></data>
+  <data name="App_Description" xml:space="preserve"><value>multifariousInstaller builds Windows installers from Inno Setup scripts.</value></data>
+
+  <!-- Buttons used everywhere -->
+  <data name="Common_OK" xml:space="preserve"><value>OK</value></data>
+  <data name="Common_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Common_Yes" xml:space="preserve"><value>Yes</value></data>
+  <data name="Common_No" xml:space="preserve"><value>No</value></data>
+
+  <!-- The menu -->
+  <data name="Menu_Tooltip" xml:space="preserve"><value>Menu</value></data>
+  <data name="Menu_About" xml:space="preserve"><value>About multifariousInstaller</value></data>
+  <data name="Menu_Exit" xml:space="preserve"><value>Exit</value></data>
+
+  <!-- The main window, before a script is open -->
+  <data name="Start_Title" xml:space="preserve"><value>No script open</value></data>
+  <data name="Start_Text" xml:space="preserve"><value>Opening, editing and compiling scripts are not built yet.</value></data>
+
+  <!-- The status bar -->
+  <data name="Status_Ready" xml:space="preserve"><value>Ready</value></data>
+  <data name="Status_Version" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="Zoom_Level" xml:space="preserve"><value>Zoom {0:P0}</value></data>
+
+  <!-- About -->
+  <data name="About_Title" xml:space="preserve"><value>About multifariousInstaller</value></data>
+  <data name="About_Version" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="About_Copyright" xml:space="preserve"><value>© {0} multifarious</value></data>
+  <data name="About_Support" xml:space="preserve"><value>multifarious.filkin.com</value></data>
+  <data name="About_Close" xml:space="preserve"><value>Close</value></data>
+
+  <!-- Errors -->
+  <data name="Error_Unexpected" xml:space="preserve"><value>Something went wrong: {0}
+
+The details are in the log.</value></data>
+
+  <!-- Keyboard shortcuts: tooltips, key names, where they work, commands -->
+  <data name="Key_Tip" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="Key_Ctrl" xml:space="preserve"><value>Ctrl</value></data>
+  <data name="Key_Shift" xml:space="preserve"><value>Shift</value></data>
+  <data name="Key_Alt" xml:space="preserve"><value>Alt</value></data>
+  <data name="Key_Del" xml:space="preserve"><value>Del</value></data>
+  <data name="Key_Ins" xml:space="preserve"><value>Ins</value></data>
+  <data name="Key_Esc" xml:space="preserve"><value>Esc</value></data>
+  <data name="Key_Left" xml:space="preserve"><value>Left</value></data>
+  <data name="Key_Right" xml:space="preserve"><value>Right</value></data>
+  <data name="Key_Up" xml:space="preserve"><value>Up</value></data>
+  <data name="Key_Down" xml:space="preserve"><value>Down</value></data>
+  <data name="Key_Home" xml:space="preserve"><value>Home</value></data>
+  <data name="Key_End" xml:space="preserve"><value>End</value></data>
+  <data name="Key_PageUp" xml:space="preserve"><value>Page Up</value></data>
+  <data name="Key_PageDown" xml:space="preserve"><value>Page Down</value></data>
+  <data name="Key_Backspace" xml:space="preserve"><value>Backspace</value></data>
+  <data name="Key_Plus" xml:space="preserve"><value>Plus</value></data>
+  <data name="Key_Minus" xml:space="preserve"><value>Minus</value></data>
+  <data name="Kb_ScopeWindow" xml:space="preserve"><value>Everywhere</value></data>
+  <data name="Kb_ScopeEditor" xml:space="preserve"><value>In the script editor</value></data>
+  <data name="Kb_None" xml:space="preserve"><value>none</value></data>
+  <data name="Kb_ZoomIn" xml:space="preserve"><value>Zoom in</value></data>
+  <data name="Kb_ZoomOut" xml:space="preserve"><value>Zoom out</value></data>
+  <data name="Kb_ZoomReset" xml:space="preserve"><value>Zoom to 100%</value></data>
+</root>
