@@ -131,6 +131,7 @@ public static class ScriptReader
         private readonly List<DeleteEntry> installDelete = [];
         private readonly List<DeleteEntry> uninstallDelete = [];
         private readonly List<SourceLine> code = [];
+        private readonly List<CustomMessageUse> customMessageUses = [];
 
         private Section section = Section.None;
         private string sectionName = "";
@@ -183,7 +184,7 @@ public static class ScriptReader
 
                 default:
                     var parameters = ParameterLine.Parse(trimmed, at, errors);
-                    if (parameters is not null) AddEntry(new Entry(sectionName, parameters, at, errors), at);
+                    if (parameters is not null) AddEntry(new Entry(sectionName, parameters, at, errors, customMessageUses), at);
                     break;
             }
         }
@@ -206,7 +207,7 @@ public static class ScriptReader
             }
 
             var before = errors.Count;
-            SetupDirectives.Check(name, value, at, errors);
+            SetupDirectives.Check(name, value, at, errors, customMessageUses);
             if (errors.Count == before) setup[name] = new SetupDirective(at, name, value);
         }
 
@@ -345,6 +346,7 @@ public static class ScriptReader
                 InstallDelete = installDelete,
                 UninstallDelete = uninstallDelete,
                 Code = code,
+                CustomMessageUses = customMessageUses,
             };
         }
     }
@@ -353,7 +355,8 @@ public static class ScriptReader
     /// One entry's parameters, read by name.  Each read notes the name, so <see cref="Finish"/> can give an error for
     /// a parameter the section doesn't have.
     /// </summary>
-    private sealed class Entry(string section, List<Parameter> parameters, Origin at, List<ScriptError> errors)
+    private sealed class Entry(string section, List<Parameter> parameters, Origin at, List<ScriptError> errors,
+        List<CustomMessageUse> customMessageUses)
     {
         private readonly HashSet<string> read = new(StringComparer.OrdinalIgnoreCase);
         private readonly int errorsBefore = errors.Count;
@@ -366,7 +369,7 @@ public static class ScriptReader
             foreach (var parameter in parameters)
             {
                 if (!parameter.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
-                if (constants) Constants.Check(parameter.Value, at, errors);
+                if (constants) Constants.Check(parameter.Value, at, errors, customMessageUses);
                 return parameter.Value;
             }
 

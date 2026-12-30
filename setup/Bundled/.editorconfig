@@ -1,0 +1,12 @@
+# Inno Setup's message files and its licence, bundled unmodified (TDD 11).  root = true stops the repository's own
+# settings reaching this folder, so an editor that opens one of these files changes nothing when it saves: no
+# trimmed spaces, no added line ending, no change of encoding.
+root = true
+
+[*]
+charset = unset
+end_of_line = unset
+indent_style = unset
+indent_size = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset

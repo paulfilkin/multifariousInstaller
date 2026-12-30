@@ -2,8 +2,8 @@ namespace MultifariousInstaller.Tests;
 
 /// <summary>
 /// Real scripts, which are not in the repository.  <c>MFI_TESTSCRIPTS</c> names the folders they are under, with
-/// semicolons between them; every <c>.iss</c> file below those folders must read without an error (TDD 9.1).  Without
-/// the variable the test is skipped.
+/// semicolons between them; every <c>.iss</c> file below those folders must read without an error, and so must its
+/// languages (TDD 9.1).  Without the variable the test is skipped.
 /// </summary>
 public class RealScriptTests
 {
@@ -28,6 +28,15 @@ public class RealScriptTests
         {
             var result = ScriptReader.Read(script);
             failures.AddRange(result.Errors.Select(error => error.ToString()));
+            if (result.Script is null) continue;
+
+            // A file with no [Setup] is one another script includes.  Its paths are relative to that script's folder,
+            // so its languages are loaded with that script.
+            if (result.Script.Setup.Count == 0) continue;
+
+            // Its languages, from the bundled message files and its own (TDD 4.5).
+            var languages = SetupLanguages.Load(result.Script, TestLanguages.Bundled);
+            failures.AddRange(languages.Errors.Select(error => error.ToString()));
         }
 
         Assert.True(failures.Count == 0, $"{scripts.Count} scripts read, with errors:{Environment.NewLine}{string.Join(Environment.NewLine, failures)}");

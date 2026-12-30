@@ -33,15 +33,20 @@ setup\                            the setup library: no UI, no packages, NativeA
   Script\Preprocessor.cs, ParameterLine.cs, SetupDirectives.cs, Constants.cs, Condition.cs
   Script\ScriptModel.cs, Origin.cs, ScriptError.cs, ScriptText.cs
   Script\ScriptErrors.cs          every script error's id and text
+  Messages\SetupLanguages.cs      gives a script's languages their texts, or every error (TDD 4.5)
+  Messages\MessageFile.cs, Language.cs, LanguageOptions.cs
+  Bundled\                        Inno Setup's Default.isl, translations and licence, unmodified (TDD 11)
 tests\multifariousInstaller.Tests\   unit tests for the library
-  Scripts\                        sample scripts written for the tests
+  Scripts\                        sample scripts written for the tests, and a sample message file
+  BundledFiles.sha256             each bundled file's SHA-256
 global.json                       sets the test runner to Microsoft.Testing.Platform
+ThirdPartyNotices.txt             what is bundled, its version and its licence
 Docs\Design\TDD_multifariousInstaller.md
 Docs\CHANGELOG_multifariousInstaller.md
 Releases\                         installers; untracked
 ```
 
-Planned, not made yet (TDD 3): in `setup\`, the messages, Pascal subset, package and compiler; `cli\` (command-line compiler).
+Planned, not made yet (TDD 3): in `setup\`, the Pascal subset, package and compiler; `cli\` (command-line compiler).
 
 The interface files under `Ui\` came from vocabula and are kept close to it.  A fix to one of them is worth making in both.
 
@@ -83,7 +88,8 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - The repository is public, under the MIT licence.  Write every file, commit, issue and pull request to the public-repository rules from the start: no people's names, no local paths, no private projects by name, and real scripts stay off the repository.
 - No packages without asking.  The application, the engine and the library have none.  Agreed for the tests project only: `xunit.v3`, `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk` (TDD 9.1).
 - A script error's text goes in `setup\Script\ScriptErrors.cs` with an id of its own, never in the code that finds it.  It names the feature; its `Origin` names the file and line.
-- A directive, parameter, flag or constant added to the reader goes into a sample script in `tests\multifariousInstaller.Tests\Scripts\` too.  A test fails when a directive or a constant has none.  Sample scripts are written for the tests: never copy from a real one.
+- A directive, parameter, flag or constant added to the reader goes into a sample script in `tests\multifariousInstaller.Tests\Scripts\` too, and a `[LangOptions]` entry into `Scripts\Messages\Sample.isl`.  A test fails when a directive or a constant has none.  Sample scripts are written for the tests: never copy from a real one.
+- The files in `setup\Bundled\` are Inno Setup's, byte for byte: never edit, reformat or re-save one, and copy them only with a command that copies bytes.  A test compares each with `BundledFiles.sha256`.  A newer version replaces the files, that list and the version in `ThirdPartyNotices.txt` in one branch (TDD 11).
 - Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from what it reports when it has no installer data.
 - Colours only through `DynamicResource` from `Ui\Themes\*.xaml`; a new key goes in all three palettes.
 - Every window: `UiKit.Typeface(this)`, `LanguageManager.Prepare(this)`, `ThemeManager.ApplyTitleBar(this)`, and `Zoom.Prepare(this)` last.  Never set `FontFamily` to a face; use the `UiFont`, `DisplayFont` and `CodeFont` resources.

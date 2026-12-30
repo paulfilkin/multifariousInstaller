@@ -17,4 +17,14 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
+  <!-- Inno Setup's message files (TDD 11), unmodified, go beside whatever uses the library, laid out as Inno Setup has
+       them: Default.isl in the folder and the translations in Languages\, so compiler:Default.isl and
+       compiler:Languages\German.isl in a script are found.  Inno Setup's licence goes in Languages\ with them, and the
+       notices beside the program. -->
+  <ItemGroup>
+    <None Update="Bundled\Default.isl" Link="Default.isl" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Bundled\Languages\*" Link="Languages\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\ThirdPartyNotices.txt" Link="ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

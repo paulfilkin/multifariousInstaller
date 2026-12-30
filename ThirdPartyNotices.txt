@@ -1,0 +1,23 @@
+multifariousInstaller - third-party notices
+===========================================
+
+multifariousInstaller is under the MIT licence (LICENSE).  It includes the files below, which are not part of
+multifariousInstaller and stay under their own licence.
+
+
+Inno Setup message files
+------------------------
+
+Files:    Default.isl, and the 28 translations in Languages\ (Arabic.isl to Ukrainian.isl)
+From:     Inno Setup 6.5.4, https://jrsoftware.org/
+Licence:  the Inno Setup License, in Languages\license.txt
+
+Copyright (C) 1997-2025 Jordan Russell. All rights reserved.
+Portions Copyright (C) 2000-2025 Martijn Laan. All rights reserved.
+
+The files are as Inno Setup 6.5.4 installs them, with nothing changed.  Each translation is the work of its
+translators, who are named at the top of the file.
+
+These files hold the texts an installer shows: the wizard's pages, buttons and messages in each language.  Nothing
+else of Inno Setup is in multifariousInstaller: none of its programs and none of its source code.  multifariousInstaller
+is not Inno Setup, and is not made or endorsed by Inno Setup's authors.
