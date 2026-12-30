@@ -1,0 +1,48 @@
+{
+  "conventionVersion": 1,
+  "setUp": "2026-12-30",
+  "language": "dotnet",
+  "options": {
+    "releaseWorkflow": true,
+    "codeQl": true,
+    "discussions": false,
+    "reviewRequired": true,
+    "pluginCheck": false,
+    "wordPressOrg": false
+  },
+  "board": {
+    "owner": "paulfilkin",
+    "number": 25
+  },
+  "selfTestCommand": "",
+  "requiredCheck": "Build and test",
+  "notAvailable": [],
+  "answers": {
+    "description": "Builds Windows installers from Inno Setup scripts (.iss) without needing Inno Setup: a script editor, a command-line compiler and its own setup engine.",
+    "projectFile": "engine\\multifariousInstaller.Engine.csproj",
+    "testProject": "",
+    "buildCommand": "",
+    "testCommand": "",
+    "pluginFolder": "",
+    "checklist": [
+      "one-issue",
+      "builds",
+      "tests",
+      "docs",
+      "no-secrets",
+      "no-packages",
+      "style"
+    ],
+    "behindLimit": 10,
+    "topics": [],
+    "allowedSecretFiles": [],
+    "noBuildPaths": [
+      "Docs/**",
+      "*.md",
+      "LICENSE",
+      ".github/ISSUE_TEMPLATE/**",
+      ".github/pull_request_template.md"
+    ]
+  },
+  "hasAnswers": true
+}
