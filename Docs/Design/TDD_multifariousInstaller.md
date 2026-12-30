@@ -2,7 +2,7 @@
 
 multifariousInstaller builds Windows installers from Inno Setup scripts (`.iss`) without Inno Setup.  It is for the installers multifarious makes: it reads the scripts those projects already have, and supports what they use, not everything Inno Setup does.
 
-Status, 30 December 2026: the repository, the application's shell, the setup engine's skeleton and the script reader (sections 4.1 to 4.4) exist.  Everything else in sections 4 to 7 is designed here and not built.  A section marked *planned* describes what an issue will build; change the section in the same branch as the code.
+Status, 31 December 2026: the repository, the application's shell, the setup engine's skeleton, the script reader (sections 4.1 to 4.4) and the message files with their reader (sections 4.5 and 11) exist.  Everything else in sections 4 to 7 is designed here and not built.  A section marked *planned* describes what an issue will build; change the section in the same branch as the code.
 
 ## 1. Purpose and scope
 
@@ -39,11 +39,13 @@ multifariousInstaller\      the application (WPF)                         exists
 engine\                     the setup engine (NativeAOT)                  skeleton
 setup\                      the setup library; no UI
   Script\                   script reader and model                       exists
-                            messages, Pascal subset, package format,      planned
-                            compiler
+  Messages\                 message files and a script's languages        exists
+  Bundled\                  Inno Setup's message files (section 11)       exists
+                            Pascal subset, package format, compiler       planned
 cli\                        the command-line compiler                     planned
 tests\                      unit tests, with their sample scripts         exists
 global.json                 the test runner (section 9.1)
+ThirdPartyNotices.txt       what is bundled, and its licence (section 11)
 Docs\Design\                this file
 Docs\CHANGELOG_multifariousInstaller.md
 Releases\                   installers; untracked
@@ -51,7 +53,7 @@ Releases\                   installers; untracked
 
 `setup\` is a class library with no UI and nothing NativeAOT can't compile, because the engine uses its script model, message reader and Pascal subset at install time, and the application and `cli\` use its reader and compiler.  The projects are named `multifariousInstaller.Setup`, `multifariousInstaller.Engine` and so on, with namespaces under `MultifariousInstaller`.
 
-## 4. The script *(4.1 to 4.4 exist; 4.5 and 4.6 planned)*
+## 4. The script *(4.1 to 4.5 exist; 4.6 planned)*
 
 What follows is the whole of what the 25 scripts use, from a survey of them on 30 December 2026.
 
@@ -59,7 +61,7 @@ What follows is the whole of what the 25 scripts use, from a survey of them on 3
 
 **Encoding.**  A script is UTF-8, with or without a byte-order mark.  A file that isn't valid UTF-8, or is UTF-16, is an error naming the file.  There is no fall-back to Windows' code page, so a script reads the same on every computer.  Inno Setup has taken UTF-8 without a mark since 6.3; its help doesn't give its rule for other files.  Message files are section 4.5.
 
-**Not checked by the reader:** that a directive setup needs is there, that a file named in the script exists, that a `{cm:Name}` has a message, and the names in `[Code]`.  Those belong to the compiler, the message reader and the interpreter.
+**Not checked by the reader:** that a directive setup needs is there, that a file named in the script exists, that a `{cm:Name}` has a message, and the names in `[Code]`.  Those belong to the compiler, the languages (section 4.5) and the interpreter.  For the languages the model lists each `{cm:Name}` in the script with its line.
 
 ### 4.1 Preprocessor
 
@@ -118,9 +120,25 @@ Names are not case-sensitive.  A constant can sit inside another: `{param:Dir|{a
 
 The model keeps a text as written.  Reading checks each constant in it, in the directives and parameters setup expands; `OutputDir`, `OutputBaseFilename`, `SetupIconFile`, the `VersionInfo` directives, `Source` and `MessagesFile` are the compiler's and hold none.  `Constants.Expand` puts the values in, from whatever setup gives it.  Where a constant's value ends with a backslash and one follows the constant, the text gets one backslash, as Inno Setup's help has it.
 
-### 4.5 Messages *(planned)*
+### 4.5 Messages
 
-A language is a `.isl` file: `[LangOptions]`, `[Messages]` and `[CustomMessages]`.  The reader takes the encoding from the file (UTF-8 with a byte-order mark, or the code page `LangOptions` names).  `[CustomMessages]` in the script add to or replace a language's, with a `lang.` prefix for one language.  Setup's language is `/LANG`, else the language dialog when `ShowLanguageDialog=yes`, else the one matching Windows' display language, else the first in `[Languages]`.
+A language is a `.isl` file: `[LangOptions]`, `[Messages]` and `[CustomMessages]`, each line `Name=text`.  `SetupLanguages.Load` in `setup\Messages\` takes a script's model and the folder of the bundled files (section 11), and gives each of the script's languages with every text it has, or the errors.  As with the reader, every error is given, with its file and line, and there are no languages when there is one.
+
+**Which file.**  `compiler:` at the start of `MessagesFile` is the folder of the bundled files; any other path is relative to the script's folder, also when the line is in an included file.  A script with no `[Languages]` has one language, named `default`, from `compiler:Default.isl`: that is the name installations made by Inno Setup from such scripts record (section 10; 19 installations checked, 30 December 2026).  Two languages with one name are an error.
+
+**Order.**  A language starts from the bundled `Default.isl`, takes its own file over that, then the script's `[CustomMessages]` for every language, then the script's `lang.Name=text` for that language.  So a message a translation lacks is `Default.isl`'s (nine of the bundled translations lack `HelpTextNote` and nothing else), and a `lang.` text replaces the plain one wherever the two lines are.  `[LangOptions]` is laid over in the same way.  Inno Setup's help gives the order of the files and that the script comes last; it doesn't cover a plain and a `lang.` line for one name.
+
+**Encoding.**  A message file is UTF-8, with or without a byte-order mark, as a script is, and anything else is an error naming the file.  `LanguageCodePage` is read and not used.  All 29 bundled files are UTF-8 without a mark, though most name a code page, and so is vocabula's own Chinese file.  A file in a code page, which Inno Setup still converts, has to be saved as UTF-8 (decided 30 December 2026).
+
+**`[LangOptions]`.**  `LanguageName`, `LanguageID` (hexadecimal after a `$`), `LanguageCodePage`, `RightToLeft`, and the fonts: `DialogFontName`, `DialogFontSize`, `DialogFontBaseScaleWidth`, `DialogFontBaseScaleHeight`, `WelcomeFontName`, `WelcomeFontSize`.  The model has the name, the id, whether the language is right-to-left, and the font entries as written, for the wizard (section 5.1).  In a name, `<nnnn>` is the character with that code in hexadecimal: several bundled files write `<010C>e<0161>tina` and the like; Inno Setup's help doesn't cover the form.  `TitleFontName`, `TitleFontSize`, `CopyrightFontName` and `CopyrightFontSize`, which Inno Setup stopped using in 6.4, are read and nothing is done with them.  Any other entry, or a value that can't be read, is an error.
+
+**Texts.**  `%1` to `%9` are a message's arguments, `%n` is a line break and `%%` a per cent sign, so `{cm:Name,argument}` puts the argument in.  A `%1` with no argument for it stays as written.
+
+**Errors.**  A message in a file that `Default.isl` doesn't have (decided 30 December 2026: a mistyped id must not leave the English text showing; a custom message can have any name); a name set twice in one file; a section other than the three; a line that isn't `Name=text`; a `MessagesFile` that isn't found; and a `{cm:Name}` in the script with no text in one of its languages, at the constant's line, naming the languages.  Inno Setup's behaviour for the last of these has not been checked.  A `{cm:Name}` in `[Code]` is the interpreter's (section 4.6).
+
+**Not supported, and errors:** `[Messages]` and `[LangOptions]` in a script, and several files in one `MessagesFile`.  No script has them.
+
+**Planned, with the wizard (section 5.1):** setup's language is `/LANG`, else the language dialog when `ShowLanguageDialog=yes`, else the one matching Windows' display language, else the first in `[Languages]`.
 
 ### 4.6 `[Code]`: the Pascal subset *(planned)*
 
@@ -321,9 +339,11 @@ A 56 px top bar (name, menu), the body, and a 30 px status bar (a message screen
 
 `dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo`.  The engine is published with `dotnet publish engine\multifariousInstaller.Engine.csproj -c Release`.
 
-Unit tests cover the library: every one of the 25 scripts parses; constants; the preprocessor; and, *planned*, message files; the Pascal subset; the package written and read back.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
+Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; and, *planned*, the Pascal subset; the package written and read back.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
 
-The sample scripts in `tests\multifariousInstaller.Tests\Scripts\` were written for the tests.  Together they have every feature of sections 4.1 to 4.4, and a test fails when a directive or a constant is added without a sample.  The real scripts are not in the repository: one test reads every `.iss` file under the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and is skipped without it, so it never runs on GitHub.
+The sample scripts in `tests\multifariousInstaller.Tests\Scripts\` were written for the tests.  Together they have every feature of sections 4.1 to 4.5, with a sample message file in `Scripts\Messages\`, and a test fails when a directive or a constant is added without a sample.  The real scripts are not in the repository: one test reads every `.iss` file under the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and loads its languages, and is skipped without it, so it never runs on GitHub.
+
+The bundled message files (section 11) are copied beside the tests by the build.  The tests read every one of them, and compare each file's SHA-256 with `BundledFiles.sha256` in the tests project.
 
 The library has `IsAotCompatible` set, which turns the trim and AOT analysers on at every build.  Until the engine uses it, publishing a NativeAOT program that calls the reader is a check made by hand.
 
@@ -354,9 +374,17 @@ The projects' users have installations made by Inno Setup.  An installer made he
 
 **Checks:** for each script, install the last Inno Setup-made release, run the new installer over it (wizard and silent), confirm the folder and tasks carried over, run the program's updater, and uninstall from Settings › Apps.  Then the reverse: an Inno Setup-made installer over an installation made here.
 
-## 11. Third-party content *(planned)*
+## 11. Third-party content
 
-Inno Setup's message files are bundled unmodified in `Languages\` beside the compiler: `Default.isl` and the 28 official translations, so `compiler:Languages\German.isl` in a script keeps working.  Vocabula's script adds Chinese (Simplified) from its own folder.  `license.txt` from Inno Setup goes with them, and `ThirdPartyNotices.txt` credits Jordan Russell, Martijn Laan and the translators.
+Inno Setup's message files are bundled unmodified, laid out as Inno Setup has them: `Default.isl` beside the compiler and the 28 official translations in `Languages\`, so `compiler:Default.isl` and `compiler:Languages\German.isl` in a script keep working.  Vocabula's script adds Chinese (Simplified) from its own folder.  Inno Setup's `license.txt` goes with them as `Languages\license.txt`, so it isn't taken for the program's own licence, and `ThirdPartyNotices.txt` beside the program credits Jordan Russell, Martijn Laan and the translators, who are named at the top of each file.
+
+The files are those of Inno Setup 6.5.4, the version the projects compiled with, so the texts of their installers stay as they are (decided 30 December 2026).  They are in `setup\Bundled\`, and the library's project copies them beside whatever uses it.  Nothing may change a byte of them:
+
+- `setup\Bundled\.gitattributes` has Git keep them as they are, with no line ending changed, and `setup\Bundled\.editorconfig` stops the repository's editor settings reaching them.
+- `tests\multifariousInstaller.Tests\BundledFiles.sha256` has each file's SHA-256 from when it was brought in, and a test compares them (section 9.1).  Bringing in a newer version means replacing the files, that list and the version in `ThirdPartyNotices.txt` together.
+- The copies were compared with an installation of 6.5.4, not with a download from jrsoftware.org.
+
+*Planned:* the engine has no need of these files beside it, because an installer carries its languages' texts in its data (section 7.2), so the engine's project leaves them out when it comes to use the library.
 
 Inno Setup's licence (the `license.txt` installed with 6.5, and the copy on jrsoftware.org read on 30 December 2026) permits use "for any purpose, including commercial applications", alteration and redistribution, provided the notices are kept, the origin is not misrepresented and modified versions are marked.  The request on jrsoftware.org that commercial users buy a licence is about using Inno Setup's own compiler and IDE, and is not a term of `license.txt`.  Not read: the terms of unofficial translations, which are not bundled.
 

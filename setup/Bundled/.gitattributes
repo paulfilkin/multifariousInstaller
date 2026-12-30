@@ -1,0 +1,5 @@
+# Inno Setup's message files and its licence, bundled unmodified (TDD 11).  Git keeps every byte as it is: no line
+# ending is changed on the way in or out.  This file is the one exception, so that it reads as text.
+* -text
+.gitattributes text
+.editorconfig text

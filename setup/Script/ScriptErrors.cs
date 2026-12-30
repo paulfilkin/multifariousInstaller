@@ -4,7 +4,7 @@ namespace MultifariousInstaller.Setup.Script;
 /// Every error the script reader gives, with its id and its text.  The texts are English and are all here, so they can
 /// move to resources in one step when they are translated.  Each names the feature, and its <see cref="Origin"/> the
 /// file and line.  Ids: 0xx the file, 1xx the preprocessor, 2xx sections and parameters, 3xx <c>[Setup]</c>, 4xx
-/// constants, 5xx <c>Tasks</c> and <c>Check</c>.
+/// constants, 5xx <c>Tasks</c> and <c>Check</c>, 6xx message files and languages.
 /// </summary>
 internal static class ScriptErrors
 {
@@ -130,4 +130,44 @@ internal static class ScriptErrors
 
     public static ScriptError CheckArguments(Origin at, string function) =>
         new("MI502", at, $"Check: the function '{function}' is called with arguments, which is not supported.");
+
+    // Message files and languages (TDD 4.5)
+
+    public static ScriptError MessagesFileNotFound(Origin at, string name) =>
+        new("MI601", at, $"MessagesFile: the file '{name}' was not found.");
+
+    public static ScriptError DefaultMessagesNotFound(string file) =>
+        new("MI602", new Origin(file, 0), "Default.isl, which every language starts from, was not found in the compiler's folder.");
+
+    public static ScriptError SeveralMessagesFiles(Origin at) =>
+        new("MI603", at, "MessagesFile: more than one file for a language is not supported.");
+
+    public static ScriptError MessageFileSection(Origin at, string name) =>
+        new("MI604", at, $"The [{name}] section is not supported in a message file. Supported: [LangOptions], [Messages] and [CustomMessages].");
+
+    public static ScriptError MessageLineSyntax(Origin at) =>
+        new("MI605", at, "A line of a message file is written Name=text.");
+
+    public static ScriptError MessageBeforeSection(Origin at) =>
+        new("MI606", at, "This line is before the first section. Only comments can be there.");
+
+    public static ScriptError UnknownMessage(Origin at, string name) =>
+        new("MI607", at, $"The message '{name}' is not one of Default.isl's.");
+
+    public static ScriptError DuplicateMessage(Origin at, string section, string name, int firstLine) =>
+        new("MI608", at, $"'{name}' is already set in [{section}], on line {firstLine}.");
+
+    public static ScriptError UnknownLanguageOption(Origin at, string name) =>
+        new("MI609", at, $"The [LangOptions] entry '{name}' is not supported.");
+
+    public static ScriptError LanguageOptionValue(Origin at, string name, string value, string accepted) =>
+        new("MI610", at, $"'{value}' is not supported for the [LangOptions] entry '{name}'. It takes {accepted}.");
+
+    public static ScriptError CustomMessageMissing(Origin at, string name, IReadOnlyList<string> languages) =>
+        new("MI611", at, languages.Count == 1
+            ? $"{{cm:{name}}}: the language '{languages[0]}' has no custom message '{name}'."
+            : $"{{cm:{name}}}: the languages '{string.Join("', '", languages)}' have no custom message '{name}'.");
+
+    public static ScriptError DuplicateLanguage(Origin at, string name, int firstLine) =>
+        new("MI612", at, $"The language '{name}' is already in [Languages], on line {firstLine}.");
 }

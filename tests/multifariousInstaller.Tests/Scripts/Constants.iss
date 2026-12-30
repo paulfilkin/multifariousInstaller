@@ -72,3 +72,7 @@ Type: files; Name: "{autoprograms}\old.lnk"
 Type: files; Name: "{autostartmenu}\old.lnk"
 Type: files; Name: "{autostartup}\old.lnk"
 Type: files; Name: "{autotemplates}\old.txt"
+
+[CustomMessages]
+; The text of the constant above that has constants inside it.
+Made=Made in %1, the %2 edition
