@@ -28,12 +28,20 @@ multifariousInstaller\            the application: WPF, net10.0-windows
 engine\                           the setup engine: NativeAOT, no packages
   Program.cs                      start; /CHECK
   SelfCheck.cs, Win32.cs          the self-check; Windows functions
+setup\                            the setup library: no UI, no packages, NativeAOT-safe (IsAotCompatible)
+  Script\ScriptReader.cs          reads a script into a ScriptModel, or gives every error (TDD 4)
+  Script\Preprocessor.cs, ParameterLine.cs, SetupDirectives.cs, Constants.cs, Condition.cs
+  Script\ScriptModel.cs, Origin.cs, ScriptError.cs, ScriptText.cs
+  Script\ScriptErrors.cs          every script error's id and text
+tests\multifariousInstaller.Tests\   unit tests for the library
+  Scripts\                        sample scripts written for the tests
+global.json                       sets the test runner to Microsoft.Testing.Platform
 Docs\Design\TDD_multifariousInstaller.md
 Docs\CHANGELOG_multifariousInstaller.md
 Releases\                         installers; untracked
 ```
 
-Planned, not made yet (TDD 3): `setup\` (script reader, messages, Pascal subset, package, compiler), `cli\` (command-line compiler), `tests\`.
+Planned, not made yet (TDD 3): in `setup\`, the messages, Pascal subset, package and compiler; `cli\` (command-line compiler).
 
 The interface files under `Ui\` came from vocabula and are kept close to it.  A fix to one of them is worth making in both.
 
@@ -44,6 +52,14 @@ dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo
 ```
 
 0 errors.  One warning until the .NET SDK is updated: NU1903 on the engine (TDD 12).  No other warning is acceptable.
+
+The tests (TDD 9.1):
+
+```
+dotnet test --project tests\multifariousInstaller.Tests -p:TreatWarningsAsErrors=true
+```
+
+One test reads real scripts from the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and is skipped without it.  `CLAUDE.local.md` has the value for this computer.  Run the tests with it set before saying a change to the reader is done, and report a skipped test as skipped.
 
 The engine, as it goes into installers:
 
@@ -60,12 +76,14 @@ The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-rep
 dotnet run --no-build --project multifariousInstaller\multifariousInstaller.csproj -- --screenshot multifariousInstaller\shots\main-light.png --theme light
 ```
 
-The version is `<Version>` in `multifariousInstaller\multifariousInstaller.csproj` and `engine\multifariousInstaller.Engine.csproj`.  There are no tests and no release process yet.
+The version is `<Version>` in `multifariousInstaller\multifariousInstaller.csproj` and `engine\multifariousInstaller.Engine.csproj`.  There is no release process yet.
 
 ## Working rules for this project
 
 - The repository is public, under the MIT licence.  Write every file, commit, issue and pull request to the public-repository rules from the start: no people's names, no local paths, no private projects by name, and real scripts stay off the repository.
-- No packages without asking.  The application and the engine have none.  Agreed for the tests project only: `xunit.v3`, `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk` (TDD 9.1).
+- No packages without asking.  The application, the engine and the library have none.  Agreed for the tests project only: `xunit.v3`, `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk` (TDD 9.1).
+- A script error's text goes in `setup\Script\ScriptErrors.cs` with an id of its own, never in the code that finds it.  It names the feature; its `Origin` names the file and line.
+- A directive, parameter, flag or constant added to the reader goes into a sample script in `tests\multifariousInstaller.Tests\Scripts\` too.  A test fails when a directive or a constant has none.  Sample scripts are written for the tests: never copy from a real one.
 - Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from what it reports when it has no installer data.
 - Colours only through `DynamicResource` from `Ui\Themes\*.xaml`; a new key goes in all three palettes.
 - Every window: `UiKit.Typeface(this)`, `LanguageManager.Prepare(this)`, `ThemeManager.ApplyTitleBar(this)`, and `Zoom.Prepare(this)` last.  Never set `FontFamily` to a face; use the `UiFont`, `DisplayFont` and `CodeFont` resources.
