@@ -64,7 +64,7 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 
 ## Working rules for this project
 
-- The repository is to be made public.  Write every file, commit, issue and pull request to the public-repository rules from the start: no people's names, no local paths, no private projects by name, and real scripts stay off the repository.
+- The repository is public, under the MIT licence.  Write every file, commit, issue and pull request to the public-repository rules from the start: no people's names, no local paths, no private projects by name, and real scripts stay off the repository.
 - No packages without asking.  The application and the engine have none.  Agreed for the tests project only: `xunit.v3`, `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk` (TDD 9.1).
 - Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from what it reports when it has no installer data.
 - Colours only through `DynamicResource` from `Ui\Themes\*.xaml`; a new key goes in all three palettes.

@@ -35,6 +35,10 @@ engine\bin\Release\net10.0-windows\win-x64\publish\multifariousInstaller.Engine.
 - `Docs\`: the design, the changelog and `Working with Git.md`.
 - `.github\`, `.githooks\`: the issue forms, the checks and the local hooks.
 
+## Licence
+
+MIT: see `LICENSE`.  To report a security problem, see `SECURITY.md`.
+
 ## Working on it
 
 How changes get in, and the commands for each step: `CONTRIBUTING.md` and `Docs\Working with Git.md`.

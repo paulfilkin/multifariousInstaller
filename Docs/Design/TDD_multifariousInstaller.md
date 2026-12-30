@@ -321,7 +321,7 @@ Inno Setup's message files are bundled unmodified in `Languages\` beside the com
 
 Inno Setup's licence (the `license.txt` installed with 6.5, and the copy on jrsoftware.org read on 30 December 2026) permits use "for any purpose, including commercial applications", alteration and redistribution, provided the notices are kept, the origin is not misrepresented and modified versions are marked.  The request on jrsoftware.org that commercial users buy a licence is about using Inno Setup's own compiler and IDE, and is not a term of `license.txt`.  Not read: the terms of unofficial translations, which are not bundled.
 
-multifariousInstaller's own licence is not decided.  It is settled, and a `LICENSE` added, before the repository is made public.
+multifariousInstaller itself is under the MIT licence (`LICENSE`), which allows commercial use.  The bundled message files stay under Inno Setup's licence.
 
 ## 12. Risks
 
