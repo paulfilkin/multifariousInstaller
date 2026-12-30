@@ -53,13 +53,17 @@ public static class Constants
     /// with a backslash and one follows the constant, the text gets one backslash, not two.
     /// </summary>
     /// <exception cref="InvalidOperationException"><paramref name="values"/> has no value for a constant.</exception>
-    public static string Expand(string text, IConstantValues values) => Walk(text, values, default, null);
+    public static string Expand(string text, IConstantValues values) => Walk(text, values, default, null, null);
 
     /// <summary>Adds an error for each constant in the text that isn't supported or can't be read.</summary>
-    internal static void Check(string text, Origin at, List<ScriptError> errors) => Walk(text, null, at, errors);
+    /// <param name="uses">Takes each <c>{cm:Name}</c> in the text, for the check that every language has the message
+    /// (TDD 4.5).</param>
+    internal static void Check(string text, Origin at, List<ScriptError> errors, List<CustomMessageUse>? uses = null) =>
+        Walk(text, null, at, errors, uses);
 
     /// <summary>Checks the text when <paramref name="values"/> is null, and expands it otherwise.</summary>
-    private static string Walk(string text, IConstantValues? values, Origin at, List<ScriptError>? errors)
+    private static string Walk(string text, IConstantValues? values, Origin at, List<ScriptError>? errors,
+        List<CustomMessageUse>? uses)
     {
         if (!text.Contains('{')) return text;
 
@@ -88,7 +92,7 @@ public static class Constants
                 break;
             }
 
-            var value = One(text[(i + 1)..close], values, at, errors);
+            var value = One(text[(i + 1)..close], values, at, errors, uses);
             result.Append(value);
             i = close + 1;
             if (value.EndsWith('\\') && i < text.Length && text[i] == '\\') i++;
@@ -98,7 +102,8 @@ public static class Constants
     }
 
     /// <summary>One constant, given without its braces.</summary>
-    private static string One(string inner, IConstantValues? values, Origin at, List<ScriptError>? errors)
+    private static string One(string inner, IConstantValues? values, Origin at, List<ScriptError>? errors,
+        List<CustomMessageUse>? uses)
     {
         var colon = inner.IndexOf(':');
         if (colon < 0)
@@ -128,8 +133,9 @@ public static class Constants
                 return "";
             }
 
+            uses?.Add(new CustomMessageUse(at, name));
             var arguments = new List<string>();
-            for (var i = 1; i < parts.Count; i++) arguments.Add(Walk(parts[i], values, at, errors));
+            for (var i = 1; i < parts.Count; i++) arguments.Add(Walk(parts[i], values, at, errors, uses));
             return values is null ? "" : values.CustomMessage(name, arguments);
         }
 
@@ -144,7 +150,7 @@ public static class Constants
                 return "";
             }
 
-            var fallback = parts.Count > 1 ? Walk(rest[(parts[0].Length + 1)..], values, at, errors) : "";
+            var fallback = parts.Count > 1 ? Walk(rest[(parts[0].Length + 1)..], values, at, errors, uses) : "";
             return values is null ? "" : values.Parameter(name) ?? fallback;
         }
 

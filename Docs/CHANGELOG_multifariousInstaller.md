@@ -8,3 +8,7 @@
 - The setup library reads a script: the preprocessor, the sections and their parameters, the `[Setup]` directives and
   the constants.  Anything in a script that isn't supported is an error with its file and line, and every error in the
   script is given, not only the first.  Nothing uses the library yet.
+- Inno Setup's message files are bundled unmodified, from Inno Setup 6.5.4: `Default.isl` and 28 translations, with
+  Inno Setup's licence and `ThirdPartyNotices.txt`.  The setup library gives each of a script's languages its texts:
+  the bundled files, a message file of the script's own, and the script's `[CustomMessages]`.  A message file is
+  UTF-8.  A `{cm:Name}` with no text in one of the script's languages is an error.

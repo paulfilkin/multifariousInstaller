@@ -91,8 +91,13 @@ public static class SetupDirectives
     /// <summary>Whether a <c>yes</c> or <c>no</c> directive's value is yes.</summary>
     public static bool IsYes(string value) => Yes.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Whether a value is one a <c>yes</c> or <c>no</c> directive takes.</summary>
+    internal static bool IsYesOrNo(string value) => Has(Yes, value.Trim()) || Has(No, value.Trim());
+
     /// <summary>Adds an error when the directive isn't supported, or its value isn't.</summary>
-    internal static void Check(string name, string value, Origin at, List<ScriptError> errors)
+    /// <param name="uses">Takes each <c>{cm:Name}</c> in the value (<see cref="Constants.Check"/>).</param>
+    internal static void Check(string name, string value, Origin at, List<ScriptError> errors,
+        List<CustomMessageUse>? uses = null)
     {
         if (!Table.TryGetValue(name, out var spec))
         {
@@ -103,7 +108,7 @@ public static class SetupDirectives
         switch (spec.Kind)
         {
             case Kind.Text:
-                Constants.Check(value, at, errors);
+                Constants.Check(value, at, errors, uses);
                 break;
 
             case Kind.YesNo:

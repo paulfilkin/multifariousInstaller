@@ -6,7 +6,7 @@ namespace MultifariousInstaller.Tests;
 /// </summary>
 public class SampleScriptTests
 {
-    private static readonly string[] Samples = ["Minimal.iss", "Preprocessor.iss", "Directives.iss", "Constants.iss", "Everything.iss"];
+    private static readonly string[] Samples = ["Minimal.iss", "Preprocessor.iss", "Directives.iss", "Constants.iss", "Everything.iss", "Messages.iss"];
 
     private static ScriptModel Read(string name, IReadOnlyDictionary<string, string>? defines = null)
     {
@@ -29,6 +29,7 @@ public class SampleScriptTests
     [InlineData("Directives.iss")]
     [InlineData("Constants.iss")]
     [InlineData("Everything.iss")]
+    [InlineData("Messages.iss")]
     public void ASampleScript_IsRead(string name)
     {
         var script = Read(name);
@@ -36,6 +37,58 @@ public class SampleScriptTests
         Assert.Equal(Path.Combine(TestScript.Samples, name), script.File);
         Assert.Equal(TestScript.Samples, script.Folder);
         Assert.Equal("Sample Notes", script.Directive("AppName"));
+    }
+
+    [Theory]
+    [InlineData("Minimal.iss", 1)]
+    [InlineData("Preprocessor.iss", 1)]
+    [InlineData("Directives.iss", 1)]
+    [InlineData("Constants.iss", 1)]
+    [InlineData("Everything.iss", 2)]
+    [InlineData("Messages.iss", 4)]
+    public void ASampleScriptsLanguages_Load_FromTheBundledFiles(string name, int count)
+    {
+        var result = SetupLanguages.Load(Read(name), TestLanguages.Bundled);
+
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        Assert.Equal(count, result.Languages!.Count);
+    }
+
+    [Fact]
+    public void Messages_HasALanguageFromEachPlace_AndTheScriptsTextsInBothForms()
+    {
+        var languages = SetupLanguages.Load(Read("Messages.iss"), TestLanguages.Bundled).Languages!;
+        var (english, dutch, hebrew, sample) = (languages[0], languages[1], languages[2], languages[3]);
+
+        Assert.Equal(["en", "nl", "he", "sample"], languages.Select(language => language.Name));
+        Assert.Equal(["English", "Nederlands", "עִבְרִית", "Sample (échantillon)"], languages.Select(language => language.Options.Name));
+        Assert.Equal([false, false, true, false], languages.Select(language => language.Options.RightToLeft));
+
+        // The script's own file: every [LangOptions] entry, and Default.isl's text where it has none.
+        Assert.Equal(0x0809, sample.Options.Id);
+        Assert.Equal(1252, sample.Options.CodePage);
+        Assert.Equal(["DialogFontBaseScaleHeight", "DialogFontBaseScaleWidth", "DialogFontName", "DialogFontSize", "WelcomeFontName", "WelcomeFontSize"],
+            sample.Options.Fonts.Keys.Order());
+        Assert.Equal("&Onwards >", sample.Message("ButtonNext"));
+        Assert.Equal(english.Message("ButtonBack"), sample.Message("ButtonBack"));
+        Assert.Equal("Set-up has not finished.\r\n\r\nLeave it now?", sample.Message("ExitSetupMessage"));
+        Assert.Equal("Start Sample Notes now", sample.CustomMessage("LaunchProgram", "Sample Notes"));
+        Assert.True(sample.CustomMessages.ContainsKey("SampleOnly"));
+        Assert.False(english.CustomMessages.ContainsKey("SampleOnly"));
+
+        // A translation that lacks a message has Default.isl's.
+        Assert.Equal(english.Messages["HelpTextNote"], dutch.Messages["HelpTextNote"]);
+        Assert.NotEqual(english.Message("ButtonNext"), dutch.Message("ButtonNext"));
+
+        // The script's texts: for every language, for one, and over a text of the message files.
+        Assert.All(languages, language => Assert.Equal("Sample Notes", language.CustomMessage("GroupName")));
+        Assert.Equal("Sample Notes note", english.CustomMessage("NoteType"));
+        Assert.Equal("Sample Notes-notitie", dutch.CustomMessage("NoteType"));
+        Assert.Equal("Open .note files with Sample Notes,\r\nand list .note files in Sample Notes", hebrew.CustomMessage("OpenWith", ".note", "Sample Notes"));
+        Assert.Equal("Sample Notes opens .note files", sample.CustomMessage("OpenWith", ".note", "Sample Notes"));
+        Assert.Equal("Half the size: 50% smaller", english.CustomMessage("Saving"));
+        Assert.Equal("Put Sample Notes on the &desktop", dutch.CustomMessage("CreateDesktopIcon"));
+        Assert.Equal("Desktop shortcut, please", sample.CustomMessage("CreateDesktopIcon"));
     }
 
     [Fact]

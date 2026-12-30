@@ -37,6 +37,10 @@ public sealed class ScriptModel
     /// <summary>The lines of <c>[Code]</c> as written, for the interpreter (TDD 4.6), each with its file and line.</summary>
     public required IReadOnlyList<SourceLine> Code { get; init; }
 
+    /// <summary>Each <c>{cm:Name}</c> in the directives and parameters setup expands, so every language can be
+    /// checked for the message (TDD 4.5).  Those in <c>[Code]</c> are not here.</summary>
+    public required IReadOnlyList<CustomMessageUse> CustomMessageUses { get; init; }
+
     /// <summary>A directive's value, or null when the script doesn't set it.</summary>
     public string? Directive(string name) => Setup.TryGetValue(name, out var directive) ? directive.Value : null;
 
@@ -53,6 +57,9 @@ public sealed record LanguageEntry(Origin Origin, string Name, string MessagesFi
 
 /// <summary>A line of <c>[CustomMessages]</c>.  <see cref="Language"/> is null for a text in every language.</summary>
 public sealed record CustomMessageEntry(Origin Origin, string? Language, string Name, string Text);
+
+/// <summary>A <c>{cm:Name}</c> in the script: the message's name, and the line the constant is on.</summary>
+public sealed record CustomMessageUse(Origin Origin, string Name);
 
 /// <summary>A line of <c>[Tasks]</c>.  <see cref="Unchecked"/> is its only flag.</summary>
 public sealed record TaskEntry(Origin Origin, string Name, string Description, string? GroupDescription, bool Unchecked);
