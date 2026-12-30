@@ -13,6 +13,8 @@ x64/
 x86/
 artifacts/
 [Ll]ogs/
+TestResults/
+publish/
 
 ## Visual Studio / Rider / VS Code
 .vs/
@@ -25,6 +27,10 @@ artifacts/
 ## NuGet
 *.nupkg
 packages/
+
+## Local secrets and data
+.env
+App_Data/
 
 ## Local instructions for one computer
 CLAUDE.local.md

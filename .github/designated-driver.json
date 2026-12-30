@@ -4,7 +4,7 @@
   "language": "dotnet",
   "options": {
     "releaseWorkflow": true,
-    "codeQl": true,
+    "codeQl": false,
     "discussions": false,
     "reviewRequired": true,
     "pluginCheck": false,
@@ -16,10 +16,15 @@
   },
   "selfTestCommand": "",
   "requiredCheck": "Build and test",
-  "notAvailable": [],
+  "notAvailable": [
+    "Ruleset",
+    "CodeOwners",
+    "PushProtection",
+    "CodeScanning"
+  ],
   "answers": {
     "description": "Builds Windows installers from Inno Setup scripts (.iss) without needing Inno Setup: a script editor, a command-line compiler and its own setup engine.",
-    "projectFile": "engine\\multifariousInstaller.Engine.csproj",
+    "projectFile": "multifariousInstaller.sln",
     "testProject": "",
     "buildCommand": "",
     "testCommand": "",
