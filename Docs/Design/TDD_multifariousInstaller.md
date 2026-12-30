@@ -327,6 +327,8 @@ The sample scripts in `tests\multifariousInstaller.Tests\Scripts\` were written 
 
 The library has `IsAotCompatible` set, which turns the trim and AOT analysers on at every build.  Until the engine uses it, publishing a NativeAOT program that calls the reader is a check made by hand.
 
+On GitHub the "Build and test" check (`.github\workflows\ci.yml`) builds `multifariousInstaller.sln` in Release with warnings as errors, then runs the unit tests with `-p:TreatWarningsAsErrors=true`.  A change that only touches documents skips both.  The release workflow publishes the engine project alone.
+
 ### 9.2 Switches for checking
 
 The application:

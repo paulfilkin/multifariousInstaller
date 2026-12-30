@@ -61,6 +61,8 @@ dotnet test --project tests\multifariousInstaller.Tests -p:TreatWarningsAsErrors
 
 One test reads real scripts from the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and is skipped without it.  `CLAUDE.local.md` has the value for this computer.  Run the tests with it set before saying a change to the reader is done, and report a skipped test as skipped.
 
+On GitHub the "Build and test" check builds the solution in Release with warnings as errors, then runs the tests (`.github\workflows\ci.yml`).  That file, `CONTRIBUTING.md` and `Docs\Working with Git.md` are written by Designated Driver from the answers in `.github\designated-driver.json`.  Its Check doesn't notice a project added later: when the projects change, change the answers and those files together, and run `DesignatedDriver.exe --check <folder>` to confirm it finds no difference.  `release.yml` differs on purpose: it publishes the engine project.
+
 The engine, as it goes into installers:
 
 ```

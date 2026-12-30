@@ -67,4 +67,8 @@ jobs:
 
       - name: Build (warnings are errors)
         if: steps.changes.outputs.build == 'true'
-        run: dotnet build "engine/multifariousInstaller.Engine.csproj" -c Release -warnaserror
+        run: dotnet build "multifariousInstaller.sln" -c Release -warnaserror
+
+      - name: Unit tests
+        if: steps.changes.outputs.build == 'true'
+        run: dotnet test --project "tests/multifariousInstaller.Tests/multifariousInstaller.Tests.csproj" -c Release -p:TreatWarningsAsErrors=true
