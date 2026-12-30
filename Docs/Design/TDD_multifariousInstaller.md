@@ -2,7 +2,7 @@
 
 multifariousInstaller builds Windows installers from Inno Setup scripts (`.iss`) without Inno Setup.  It is for the installers multifarious makes: it reads the scripts those projects already have, and supports what they use, not everything Inno Setup does.
 
-Status, 30 December 2026: the repository, the application's shell and the setup engine's skeleton exist.  Everything in sections 4 to 7 is designed here and not built.  A section marked *planned* describes what an issue will build; change the section in the same branch as the code.
+Status, 30 December 2026: the repository, the application's shell, the setup engine's skeleton and the script reader (sections 4.1 to 4.4) exist.  Everything else in sections 4 to 7 is designed here and not built.  A section marked *planned* describes what an issue will build; change the section in the same branch as the code.
 
 ## 1. Purpose and scope
 
@@ -37,10 +37,13 @@ The engine is published with NativeAOT so an installer needs no .NET runtime on 
 multifariousInstaller.sln
 multifariousInstaller\      the application (WPF)                         exists
 engine\                     the setup engine (NativeAOT)                  skeleton
-setup\                      script reader, model, messages, Pascal        planned
-                            subset, package format, compiler; no UI
+setup\                      the setup library; no UI
+  Script\                   script reader and model                       exists
+                            messages, Pascal subset, package format,      planned
+                            compiler
 cli\                        the command-line compiler                     planned
-tests\                      unit tests                                    planned
+tests\                      unit tests, with their sample scripts         exists
+global.json                 the test runner (section 9.1)
 Docs\Design\                this file
 Docs\CHANGELOG_multifariousInstaller.md
 Releases\                   installers; untracked
@@ -48,13 +51,25 @@ Releases\                   installers; untracked
 
 `setup\` is a class library with no UI and nothing NativeAOT can't compile, because the engine uses its script model, message reader and Pascal subset at install time, and the application and `cli\` use its reader and compiler.  The projects are named `multifariousInstaller.Setup`, `multifariousInstaller.Engine` and so on, with namespaces under `MultifariousInstaller`.
 
-## 4. The script *(planned)*
+## 4. The script *(4.1 to 4.4 exist; 4.5 and 4.6 planned)*
 
 What follows is the whole of what the 25 scripts use, from a survey of them on 30 December 2026.
+
+**The reader.**  `ScriptReader.Read` in `setup\Script\` takes a script's path and the names defined on the command line, and gives a `ScriptModel` or the errors.  It gives every error in the script, not only the first, and no model when there is one.  An error has an id (`MI302`), the file and line, and a text that names the feature; written out it is `file(line): message` (section 7.3).  The texts are English and are all in `ScriptErrors.cs`.  Every entry in the model keeps the file and line it was written on.
+
+**Encoding.**  A script is UTF-8, with or without a byte-order mark.  A file that isn't valid UTF-8, or is UTF-16, is an error naming the file.  There is no fall-back to Windows' code page, so a script reads the same on every computer.  Inno Setup has taken UTF-8 without a mark since 6.3; its help doesn't give its rule for other files.  Message files are section 4.5.
+
+**Not checked by the reader:** that a directive setup needs is there, that a file named in the script exists, that a `{cm:Name}` has a message, and the names in `[Code]`.  Those belong to the compiler, the message reader and the interpreter.
 
 ### 4.1 Preprocessor
 
 `#define Name "value"` and `#define Name`, `#ifndef` / `#endif`, `#include "file"`, and `{#Name}` anywhere in a line.  `/DName=value` on the compiler's command line defines a name before the script is read, so `#ifndef` gives a default (HoboLibris passes `/DAppVersion=`).  Not supported: expressions, functions, `#if`, `#for`, `#sub`, macros.
+
+- Names are not case-sensitive.  A name defined again takes the new value.
+- `{#Name}` is replaced before anything else reads the line, so it can sit inside a constant: `{cm:LaunchProgram,{#AppName}}`.  A name that isn't defined is an error, except in a comment.
+- `#include` looks for the file in the folder of the file the line is in, then in the folders of the files that included that one, back to the script's.  `#include <file>` and a name starting `compiler:` are not supported.  A file that includes itself is an error.
+- An `#ifndef` is closed in the file it was opened in.
+- Any other line starting with `#` is an error, in `[Code]` too.  In a block that `#ifndef` skips, only the lines that would open or split a block (`#if`, `#ifdef`, `#else`, `#elif`) are errors.
 
 ### 4.2 Sections and parameters
 
@@ -73,23 +88,43 @@ What follows is the whole of what the 25 scripts use, from a survey of them on 3
 
 `Source` takes wildcards.  `compiler:` in a path is the folder holding the bundled message files (section 11).
 
+- A section can come more than once, and section, parameter and flag names are not case-sensitive.  A section, parameter or flag not in the table is an error.
+- A parameter is `Name: value`, with semicolons between parameters, in any order.  A value in double quotes can hold semicolons and spaces at its ends, and a double quote written twice.
+- `Tasks` and `Check` take names with `not`, `and`, `or` and brackets, as Inno Setup's help has them: `Check: not AppWasRunning`.  A task named in `Tasks` must be in `[Tasks]`.  A `Check` function called with arguments is not supported.  Two names with only a space between them, the older way of writing `or`, are not supported.
+- `[Registry]`'s `Root` is `HKCU` or `HKLM`.  `ValueType` left out is `none`.
+- A text for one language in `[CustomMessages]` (`de.Name=text`) must be for a language in `[Languages]`.
+- A relative path is relative to the script's folder, also when it is written in an included file.
+
 ### 4.3 `[Setup]` directives
 
 `AllowNoIcons`, `AppComments`, `AppCopyright`, `AppId`, `AppMutex`, `AppName`, `AppPublisher`, `AppPublisherURL`, `AppSupportURL`, `AppUpdatesURL`, `AppVerName`, `AppVersion`, `ArchitecturesAllowed`, `ArchitecturesInstallIn64BitMode`, `ChangesAssociations`, `CloseApplications`, `Compression`, `DefaultDirName`, `DefaultGroupName`, `DisableDirPage`, `DisableProgramGroupPage`, `DisableWelcomePage`, `MinVersion`, `OutputBaseFilename`, `OutputDir`, `PrivilegesRequired`, `PrivilegesRequiredOverridesAllowed`, `SetupIconFile`, `ShowLanguageDialog`, `SolidCompression`, `UninstallDisplayIcon`, `UninstallDisplayName`, `UsePreviousAppDir`, `VersionInfoDescription`, `VersionInfoVersion`, `WizardStyle`.
 
-A directive not in this list is an error unless it is set to Inno Setup's default, which is accepted and ignored.  `Compression` and `SolidCompression` are read and accepted; the package has one compression of its own (section 7.2).  `ArchitecturesAllowed` and `ArchitecturesInstallIn64BitMode` accept `x64compatible` and `x64`.  `WizardStyle` is accepted; the wizard has one style (section 5.1).
+A directive not in this list is an error, whatever it is set to.  Accepting one that is set to Inno Setup's default was considered and left out (30 December 2026): it needs a table of about 120 defaults, and a wrong entry would pass a directive over in silence.  A default is added when a script needs one.  A directive set twice is an error.
+
+`Compression` and `SolidCompression` are read and accepted; the package has one compression of its own (section 7.2).  `ArchitecturesAllowed` and `ArchitecturesInstallIn64BitMode` accept `x64compatible` and `x64`.  `WizardStyle` is accepted; the wizard has one style (section 5.1).  `PrivilegesRequired` is `lowest` or `admin`, and `PrivilegesRequiredOverridesAllowed` is `dialog`, `commandline` or both.  `CloseApplications` is `yes`, `no` or `force`; `DisableDirPage`, `DisableProgramGroupPage` and `ShowLanguageDialog` are `auto`, `yes` or `no`; the other yes-or-no directives also take `true`, `false`, `1` and `0`.  `VersionInfoVersion` is up to four numbers.  Any other value is an error.
 
 ### 4.4 Constants
 
 `{app}`, `{group}`, `{sys}`, `{uninstallexe}`, `{userappdata}`, `{userprograms}`, `{userstartup}`, `{commondesktop}`, `{autopf}`, `{autoprograms}`, `{autodesktop}`, `{cm:Name}` and `{cm:Name,argument}`, `{param:Name|default}`, and `{{` for a brace.  The `auto` constants are the per-user folder in a per-user installation and the all-users folder otherwise.  The other documented folder constants (`{localappdata}`, `{tmp}`, `{win}`, `{commonpf}`, `{userdesktop}` and so on) cost little and are included.
 
-### 4.5 Messages
+The whole list, from Inno Setup's help (Constants, read 30 December 2026):
+
+- the installation: `app`, `group`, `uninstallexe`, `src`, `tmp`;
+- Windows' folders: `win`, `sys`, `sysnative`, `syswow64`, `sd`, `commonpf`, `commonpf32`, `commonpf64`, `commoncf`, `commoncf32`, `commoncf64`, `commonfonts`;
+- one person's folders and everyone's: `localappdata`, `userappdata`, `commonappdata`, `usercf`, `userpf`, `userfonts`, `userfavorites`, `usersavedgames`, `usersendto`, and `desktop`, `docs`, `programs`, `startmenu`, `startup` and `templates` each with `user` and `common` before it;
+- `auto` before `appdata`, `cf`, `cf32`, `cf64`, `desktop`, `docs`, `fonts`, `pf`, `pf32`, `pf64`, `programs`, `startmenu`, `startup` and `templates`.
+
+Names are not case-sensitive.  A constant can sit inside another: `{param:Dir|{autopf}\Name}`.  Not supported, and errors: `{code:}`, `{reg:}`, `{ini:}`, `{drive:}`, `{%NAME}`, `{\}`, `{dao}`, the `{dotnet}` folders, the older names (`{pf}`, `{cf}`, `{fonts}`, `{sendto}`), and the constants that are not folders (`{srcexe}`, `{cmd}`, `{username}`, `{language}`, `{log}` and the rest).
+
+The model keeps a text as written.  Reading checks each constant in it, in the directives and parameters setup expands; `OutputDir`, `OutputBaseFilename`, `SetupIconFile`, the `VersionInfo` directives, `Source` and `MessagesFile` are the compiler's and hold none.  `Constants.Expand` puts the values in, from whatever setup gives it.  Where a constant's value ends with a backslash and one follows the constant, the text gets one backslash, as Inno Setup's help has it.
+
+### 4.5 Messages *(planned)*
 
 A language is a `.isl` file: `[LangOptions]`, `[Messages]` and `[CustomMessages]`.  The reader takes the encoding from the file (UTF-8 with a byte-order mark, or the code page `LangOptions` names).  `[CustomMessages]` in the script add to or replace a language's, with a `lang.` prefix for one language.  Setup's language is `/LANG`, else the language dialog when `ShowLanguageDialog=yes`, else the one matching Windows' display language, else the first in `[Languages]`.
 
-### 4.6 `[Code]`: the Pascal subset
+### 4.6 `[Code]`: the Pascal subset *(planned)*
 
-Fifteen scripts have `[Code]`.  An interpreter runs it; there is no compile to native code.
+Fifteen scripts have `[Code]`.  An interpreter runs it; there is no compile to native code.  The reader keeps `[Code]` as its lines, each with its file and line, and checks nothing in them.
 
 - **Language:** `const`, global and local `var`, `function` and `procedure` with parameters (`var` parameters included) and `Result`, `begin`/`end`, `if`/`then`/`else`, `for`/`to`/`do`, `while`, `repeat`/`until`, `Break`, `Exit`, integer, Boolean and string expressions, `and`/`or`/`not` (bitwise on integers), string concatenation and comparison, comments in all three forms.
 - **Types:** `Integer`, `Cardinal`, `LongInt`, `LongWord`, `Boolean`, `String`, `THandle`.
@@ -286,7 +321,11 @@ A 56 px top bar (name, menu), the body, and a 30 px status bar (a message screen
 
 `dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo`.  The engine is published with `dotnet publish engine\multifariousInstaller.Engine.csproj -c Release`.
 
-Unit tests *(planned)* cover the library: every one of the 25 scripts parses; constants; the preprocessor; message files; the Pascal subset; the package written and read back.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
+Unit tests cover the library: every one of the 25 scripts parses; constants; the preprocessor; and, *planned*, message files; the Pascal subset; the package written and read back.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
+
+The sample scripts in `tests\multifariousInstaller.Tests\Scripts\` were written for the tests.  Together they have every feature of sections 4.1 to 4.4, and a test fails when a directive or a constant is added without a sample.  The real scripts are not in the repository: one test reads every `.iss` file under the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and is skipped without it, so it never runs on GitHub.
+
+The library has `IsAotCompatible` set, which turns the trim and AOT analysers on at every build.  Until the engine uses it, publishing a NativeAOT program that calls the reader is a check made by hand.
 
 ### 9.2 Switches for checking
 

@@ -1,0 +1,39 @@
+; A sample script written for the tests: every [Setup] directive the reader supports (TDD 4.3).
+
+[Setup]
+AllowNoIcons=yes
+AppComments=Notes, kept simple.
+AppCopyright=Copyright (C) Example Works
+AppId={{0B6E3C52-7F1A-4E0D-9C3B-5A2D8E4F6A10}
+AppMutex=SampleNotes-0B6E3C52-7F1A-4E0D-9C3B-5A2D8E4F6A10
+AppName=Sample Notes
+AppPublisher=Example Works
+AppPublisherURL=https://example.com/
+AppSupportURL=https://example.com/support
+AppUpdatesURL=https://example.com/updates
+AppVerName=Sample Notes 1.2.3
+AppVersion=1.2.3
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+ChangesAssociations=yes
+CloseApplications=yes
+Compression=lzma2/max
+DefaultDirName={autopf}\SampleNotes
+DefaultGroupName=Sample Notes
+DisableDirPage=auto
+DisableProgramGroupPage=yes
+DisableWelcomePage=no
+MinVersion=10.0
+OutputBaseFilename=SampleNotesSetup-1.2.3
+OutputDir=..\Releases
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+SetupIconFile=icon.ico
+ShowLanguageDialog=yes
+SolidCompression=yes
+UninstallDisplayIcon={app}\SampleNotes.exe
+UninstallDisplayName=Sample Notes
+UsePreviousAppDir=no
+VersionInfoDescription=Sample Notes setup
+VersionInfoVersion=1.2.3.0
+WizardStyle=modern

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for the setup library (TDD 9.1).  The sample scripts in Scripts\ were written for the tests.  The test that
+       reads real scripts takes their folders from the MFI_TESTSCRIPTS environment variable (kept outside the
+       repository) and is skipped when it isn't set. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>multifariousInstaller.Tests</AssemblyName>
+    <RootNamespace>MultifariousInstaller.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\setup\multifariousInstaller.Setup.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The sample scripts are read from beside the tests. -->
+    <None Update="Scripts\**\*.iss" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="MultifariousInstaller.Setup.Script" />
+  </ItemGroup>
+
+</Project>

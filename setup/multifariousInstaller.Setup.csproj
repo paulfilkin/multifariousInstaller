@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The setup library (TDD 3): the script reader and its model, and later the messages, the Pascal subset, the
+       package format and the compiler.  No UI and no packages.  The setup engine uses it at install time, so everything
+       here must compile with NativeAOT: IsAotCompatible turns the trim and AOT analysers on at every build. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>multifariousInstaller.Setup</AssemblyName>
+    <RootNamespace>MultifariousInstaller.Setup</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Product>multifariousInstaller</Product>
+    <Company>multifarious</Company>
+    <Copyright>© multifarious</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+</Project>
