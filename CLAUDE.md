@@ -82,3 +82,5 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - A program started from the Claude desktop app's terminal sees a redirected `%AppData%`.  Use `--settings <file>` with a scratch file there, and never write the real settings from it.
 - Inno Setup's help at `jrsoftware.org/ishelp/index.php?topic=<name>` returns an empty frame to a fetch.  The text is at `jrsoftware.org/ishelp/topic_<name>.htm`, for example `topic_setupexitcodes.htm` and `topic_setupcmdline.htm`.
 - `--screenshot` and `--a11y-report` read no settings and write no log.  A run that fails writes `<file>.error.txt` beside the file asked for.
+- Designated Driver counts an untracked file as an uncommitted change and won't update branches until the tree is clean.  Keep a draft that isn't ready to commit in an ignored folder, or list it in `.git\info\exclude`.
+- `grep` in Git Bash crashed with a core dump from the Claude desktop app's shell (30 December 2026), and a check built on it then reported every line as missing.  Run checks in PowerShell.
