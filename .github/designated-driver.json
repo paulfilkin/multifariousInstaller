@@ -25,7 +25,7 @@
   "answers": {
     "description": "Builds Windows installers from Inno Setup scripts (.iss) without needing Inno Setup: a script editor, a command-line compiler and its own setup engine.",
     "projectFile": "multifariousInstaller.sln",
-    "testProject": "",
+    "testProject": "tests\\multifariousInstaller.Tests\\multifariousInstaller.Tests.csproj",
     "buildCommand": "",
     "testCommand": "",
     "pluginFolder": "",
