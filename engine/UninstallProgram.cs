@@ -10,10 +10,12 @@ namespace MultifariousInstaller.Engine;
 
 /// <summary>
 /// The engine as an uninstaller (TDD 5.3): a copy of it with no installer's data, beside an installation's record.
-/// A program can't delete its own file, so the uninstaller in the installation folder asks its question, copies
-/// itself to the temporary folder and starts the copy.  The copy removes the installation, tells the uninstaller how
-/// that ended, waits for it to end, and then removes it, the record and the folder.  So whoever started the
-/// uninstaller gets its exit code when the work is done, as from one Inno Setup made (TDD 6.7).
+/// A program can't delete its own file, so the uninstaller in the installation folder copies itself to the temporary
+/// folder and starts the copy.  The copy tells the script's code that the uninstaller has started (TDD 4.6), asks
+/// the question, removes the installation, tells the uninstaller how that ended, waits for it to end, and then
+/// removes it, the record and the folder.  So whoever started the uninstaller gets its exit code when the work is
+/// done, as from one Inno Setup made (TDD 6.7).  The code runs in the one program from start to end, so what one of
+/// its events keeps in a variable a later one reads.
 /// </summary>
 internal static class UninstallProgram
 {
@@ -25,6 +27,9 @@ internal static class UninstallProgram
     private static readonly TimeSpan FinishPause = TimeSpan.FromMilliseconds(100);
 
     private const int FinishTries = 50;
+
+    /// <summary>This program is the copy an uninstaller started from the temporary folder.</summary>
+    private static bool copy;
 
     /// <summary>
     /// The uninstaller this program is: itself, when it is beside a record or has the uninstaller's name, or the
@@ -48,7 +53,7 @@ internal static class UninstallProgram
     /// <returns>The uninstaller's exit code (TDD 6.7).</returns>
     public static int Run(string uninstaller, SetupCommandLine line, string[] arguments)
     {
-        var copy = line.CopyOf is not null;
+        copy = line.CopyOf is not null;
         var record = UninstallRecord.Read(Path.Combine(Path.GetDirectoryName(uninstaller) ?? "", Installer.RecordName));
         if (record is null)
         {
@@ -63,13 +68,12 @@ internal static class UninstallProgram
         return copy ? Second(record, line) : First(record, uninstaller, line, arguments);
     }
 
-    /// <summary>The uninstaller in the installation folder: the question, then the copy.</summary>
+    /// <summary>The uninstaller in the installation folder: it starts the copy, and gives the exit code the copy
+    /// reports.</summary>
     private static int First(UninstallRecord record, string uninstaller, SetupCommandLine line, string[] arguments)
     {
         var temporary = Path.GetTempPath();
         Uninstaller.ClearCopies(temporary);
-
-        if (!line.Silent && !Yes(record)) return UninstallExit.Cancelled;
 
         Process? started = null;
         try
@@ -96,15 +100,15 @@ internal static class UninstallProgram
 
         using (started)
         {
-            // The copy writes one line when the installation is removed: the exit code.  A copy that ends without
-            // one has failed.
+            // The copy writes one line when the installation is removed, or when it is not going to be: the exit
+            // code.  A copy that ends without one has failed.
             var answer = started.StandardOutput.ReadLine();
             return int.TryParse(answer, NumberStyles.None, CultureInfo.InvariantCulture, out var code) ? code : UninstallExit.NotStarted;
         }
     }
 
-    /// <summary>The copy in the temporary folder: the work, the report, and then what the uninstaller itself
-    /// could not remove.</summary>
+    /// <summary>The copy in the temporary folder: the question, the work, the report, and then what the
+    /// uninstaller itself could not remove.</summary>
     private static int Second(UninstallRecord record, SetupCommandLine line)
     {
         using var log = Log(record, line);
@@ -114,8 +118,13 @@ internal static class UninstallProgram
             return UninstallExit.NotStarted;
         }
 
-        var removed = Remove(record, line, log);
-        Report(UninstallExit.Uninstalled);
+        if (Removed(record, line, log) is not { } removed)
+        {
+            // Nothing is removed, so the uninstaller, the record and the folder stay too.
+            return UninstallExit.NotStarted;
+        }
+
+        if (removed.Code != UninstallExit.Uninstalled) return removed.Code;
 
         if (line.Parameters.TryGetValue(SetupCommandLine.StartedBySwitch, out var text) &&
             int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
@@ -145,8 +154,63 @@ internal static class UninstallProgram
         foreach (var left in last.LeftBehind) log.Line($"Left behind: {left}");
         log.Line(string.Create(CultureInfo.InvariantCulture, $"Exit code {UninstallExit.Uninstalled}"));
 
-        if (!line.Silent) Closing(record, all: removed.LeftBehind.Count == 0 && last.LeftBehind.Count == 0);
+        if (!line.Silent) Closing(record, all: removed.Result.LeftBehind.Count == 0 && last.LeftBehind.Count == 0);
         return UninstallExit.Uninstalled;
+    }
+
+    /// <summary>
+    /// What both ways of uninstalling share, in the order an uninstaller Inno Setup made keeps (checked 31 December
+    /// 2026): the script's code is told the uninstaller has started (<c>InitializeUninstall</c>), which can stop
+    /// it; the question; the removal, with the code told of its steps.  The exit code is reported to the
+    /// uninstaller that started this copy as soon as it is known.
+    /// </summary>
+    /// <returns>The exit code and what the removal gave; null when the record's code can't be read.</returns>
+    private static (int Code, UninstallResult Result)? Removed(UninstallRecord record, SetupCommandLine line, SetupLog log)
+    {
+        (int, UninstallResult) Ended(int code, string why)
+        {
+            log.Line(why);
+            log.Line(string.Create(CultureInfo.InvariantCulture, $"Exit code {code}"));
+            Report(code);
+            return (code, new UninstallResult([]));
+        }
+
+        using var places = new WindowsPlaces(record.AllUsers, Environment.ProcessPath ?? "");
+        var boxes = new CodeBoxes(record.Text("UninstallAppFullTitle"), Reading(record));
+        SetupCode? code;
+        try
+        {
+            code = SetupStart.UninstallCode(record, places, line, line.CopyOf ?? Environment.ProcessPath ?? "", log, boxes.Ask,
+                line.SuppressMessageBoxes ? null : boxes.Failure);
+        }
+        catch (InvalidDataException error)
+        {
+            log.Line("The record's [Code] can't be read: " + SetupLog.OneLine(error.Message));
+            if (!line.SuppressMessageBoxes) Win32.MessageBox(0, EngineTexts.CannotUninstall, EngineTexts.Title, Win32.MbOk | Win32.MbIconError);
+            Report(UninstallExit.NotStarted);
+            return null;
+        }
+
+        if (code is not null && !code.InitializeUninstall()) return Ended(UninstallExit.NotStarted, "InitializeUninstall did not give True, so nothing is removed");
+        if (!line.Silent && !Yes(record)) return Ended(UninstallExit.Cancelled, "Answered No to the uninstaller's question");
+
+        UninstallResult result;
+        if (!line.VerySilent && Windows.Register())
+        {
+            var window = new UninstallWindow(record);
+            boxes.Owner = window.Window;
+            result = window.Run(places, log.Line, code);
+            boxes.Owner = 0;
+        }
+        else
+        {
+            result = Uninstaller.Run(record, places, progress: null, log.Line, code);
+        }
+
+        if (result.StoppedByCode) return Ended(UninstallExit.NotStarted, "Nothing was removed");
+
+        Report(UninstallExit.Uninstalled);
+        return (UninstallExit.Uninstalled, result);
     }
 
     /// <summary>
@@ -160,7 +224,9 @@ internal static class UninstallProgram
         if (log is null) return UninstallExit.NotStarted;
 
         log.Line("No copy of the uninstaller could be started, so the uninstaller, the record and the folder stay");
-        Remove(record, line, log);
+        if (Removed(record, line, log) is not { } removed) return UninstallExit.NotStarted;
+        if (removed.Code != UninstallExit.Uninstalled) return removed.Code;
+
         log.Line(string.Create(CultureInfo.InvariantCulture, $"Exit code {UninstallExit.Uninstalled}"));
         if (!line.Silent) Closing(record, all: false);
         return UninstallExit.Uninstalled;
@@ -193,19 +259,12 @@ internal static class UninstallProgram
         }
     }
 
-    /// <summary>Removes the installation, with the window unless the uninstallation is very silent.</summary>
-    private static UninstallResult Remove(UninstallRecord record, SetupCommandLine line, SetupLog log)
-    {
-        using var places = new WindowsPlaces(record.AllUsers, Environment.ProcessPath ?? "");
-        return !line.VerySilent && Windows.Register()
-            ? new UninstallWindow(record).Run(places, log.Line)
-            : Uninstaller.Run(record, places, progress: null, log.Line);
-    }
-
     /// <summary>Tells the uninstaller that started this copy how the uninstallation ended: its exit code, on a
-    /// line.</summary>
+    /// line.  An uninstaller that does the work itself has nobody to tell.</summary>
     private static void Report(int code)
     {
+        if (!copy) return;
+
         try
         {
             using var output = Console.OpenStandardOutput();

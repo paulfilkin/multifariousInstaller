@@ -21,7 +21,12 @@ public static class UninstallExit
 /// <param name="LeftBehind">What should have gone and could not be removed: a file or folder by its path, a registry
 /// key by its root and path.  Empty when everything went.  A folder that still has something in it is not here: it
 /// was never to be removed.</param>
-public sealed record UninstallResult(IReadOnlyList<string> LeftBehind);
+public sealed record UninstallResult(IReadOnlyList<string> LeftBehind)
+{
+    /// <summary>The script's code failed in <c>CurUninstallStepChanged</c> before anything was removed, so nothing
+    /// is removed (TDD 4.6).</summary>
+    public bool StoppedByCode { get; init; }
+}
 
 /// <summary>
 /// Removes an installation from its record (TDD 5.3): the part of the uninstaller that changes the computer.  It has
@@ -48,14 +53,27 @@ public static class Uninstaller
     ];
 
     /// <summary>A language as a record keeps it: its name, its options, and the uninstaller's messages alone.</summary>
-    public static Language Texts(Language language) => new()
+    /// <param name="customMessages">True to keep the script's custom messages too, for a script with code.</param>
+    public static Language Texts(Language language, bool customMessages = false) => new()
     {
         Name = language.Name,
         Options = language.Options,
         Messages = Messages.Where(language.Messages.ContainsKey)
             .ToDictionary(id => id, id => language.Messages[id], StringComparer.OrdinalIgnoreCase),
-        CustomMessages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+        CustomMessages = customMessages
+            ? new Dictionary<string, string>(language.CustomMessages, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
     };
+
+    /// <summary>What gives a text its constants' values in the uninstaller: the installation's folder and Start
+    /// menu folder from the record, and its language's custom messages.</summary>
+    /// <param name="parameters">The switches on the uninstaller's command line, for <c>{param:Name|default}</c>.</param>
+    public static Func<string, string> Expander(UninstallRecord record, IInstallPlaces places, IReadOnlyDictionary<string, string>? parameters) =>
+        text => new SetupConstants(places, record.Language, parameters)
+        {
+            AppFolder = record.AppFolder,
+            GroupName = record.GroupName.Length > 0 ? record.GroupName : null,
+        }.Expand(text);
 
     /// <summary>
     /// Removes everything the record lists, and the application's uninstall entry.  The uninstaller, the record and
@@ -63,8 +81,24 @@ public static class Uninstaller
     /// </summary>
     /// <param name="progress">Told how many of the steps are done, on the thread this runs on.</param>
     /// <param name="log">Takes a line for the log (TDD 6.5): what was removed and what was left.</param>
+    /// <param name="code">The script's code, for <c>CurUninstallStepChanged</c>: twice before anything is removed,
+    /// where a failure stops the uninstallation, and twice after, when the uninstaller, its record and the folder
+    /// are still there.  Null for a record without code.</param>
     public static UninstallResult Run(UninstallRecord record, IInstallPlaces places, Action<InstallProgress>? progress = null,
-        Action<string>? log = null)
+        Action<string>? log = null, SetupCode? code = null)
+    {
+        if (code is not null && !code.Uninstalling())
+        {
+            log?.Invoke("The script's code failed before anything was removed, so nothing is removed");
+            return new UninstallResult([]) { StoppedByCode = true };
+        }
+
+        var result = Remove(record, places, progress, log);
+        code?.Uninstalled();
+        return result;
+    }
+
+    private static UninstallResult Remove(UninstallRecord record, IInstallPlaces places, Action<InstallProgress>? progress, Action<string>? log)
     {
         var left = new List<string>();
         log?.Invoke($"Uninstalling {record.AppName} from {record.AppFolder}");

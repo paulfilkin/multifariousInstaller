@@ -533,9 +533,9 @@ public class WizardTests
     [InlineData("PrivilegesRequired=lowest", "", InstallRefusal.None)]
     [InlineData("PrivilegesRequired=admin", "", InstallRefusal.Privileges)]
     [InlineData("", "", InstallRefusal.Privileges)]
-    [InlineData("PrivilegesRequired=lowest", "[Code]\r\nfunction InitializeSetup: Boolean;\r\nbegin\r\n  Result := True;\r\nend;", InstallRefusal.Code)]
-    [InlineData("PrivilegesRequired=admin", "[Code]\r\nfunction InitializeSetup: Boolean;\r\nbegin\r\n  Result := True;\r\nend;", InstallRefusal.Code)]
-    [InlineData("PrivilegesRequired=lowest", "[Run]\r\nFilename: \"{app}\\SampleNotes.exe\"; Check: WasRunning", InstallRefusal.Check)]
+    [InlineData("PrivilegesRequired=lowest", "[Code]\r\nfunction InitializeSetup: Boolean;\r\nbegin\r\n  Result := True;\r\nend;", InstallRefusal.None)]
+    [InlineData("PrivilegesRequired=admin", "[Code]\r\nfunction InitializeSetup: Boolean;\r\nbegin\r\n  Result := True;\r\nend;", InstallRefusal.Privileges)]
+    [InlineData("PrivilegesRequired=lowest", "[Run]\r\nFilename: \"{app}\\SampleNotes.exe\"; Check: WasRunning", InstallRefusal.None)]
     public void SetupRefusesAScriptItCantInstallFromYet(string privileges, string rest, InstallRefusal expected)
     {
         var script = TestScript.Model($"""

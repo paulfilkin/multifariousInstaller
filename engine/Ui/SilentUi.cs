@@ -10,8 +10,9 @@ namespace MultifariousInstaller.Engine.Ui;
 /// (<see cref="SilentSetup"/>); this is the showing: Windows' own message boxes, and for <c>/SILENT</c> the wizard's
 /// window with the Installing page alone.  A <c>/VERYSILENT</c> installation has no window, and runs where it stands.
 /// </summary>
+/// <param name="boxes">The message boxes of the script's code, which belong to the window while it is there.</param>
 internal sealed class SilentUi(InstallerPackage package, IInstallPlaces places, Language language, PreviousInstallation? previous,
-    SetupCommandLine line, string setupProgram, SetupLog log) : ISilentUi, IInstallEvents
+    SetupCommandLine line, string setupProgram, SetupLog log, CodeBoxes? boxes = null) : ISilentUi, IInstallEvents
 {
     private readonly string title = new WizardTexts(package.Script, language, new SetupConstants(places, language, line.Parameters)).WindowTitle;
 
@@ -24,7 +25,18 @@ internal sealed class SilentUi(InstallerPackage package, IInstallPlaces places, 
     public InstallResult Install(Func<IInstallEvents, CancellationToken, InstallResult> installation)
     {
         if (!line.VerySilent)
-            return new WizardWindow(package, places, language, previous, line, setupProgram, log, [WizardPage.Installing]).RunAlone(installation);
+        {
+            var window = new WizardWindow(package, places, language, previous, line, setupProgram, log, [WizardPage.Installing]);
+            if (boxes is not null) boxes.Owner = window.Window;
+            try
+            {
+                return window.RunAlone(installation);
+            }
+            finally
+            {
+                if (boxes is not null) boxes.Owner = 0;
+            }
+        }
 
         try
         {

@@ -223,4 +223,73 @@ internal static class ScriptErrors
 
     public static ScriptError InstallModeNotSupported(string file) =>
         new("MI717", new Origin(file, 0), "[Setup] has no ArchitecturesInstallIn64BitMode, which makes an installer that installs in 32-bit mode. That is not supported. Add ArchitecturesInstallIn64BitMode=x64compatible.");
+
+    // [Code] (TDD 4.6)
+
+    public static ScriptError CodeSyntax(Origin at, string expected, string found) =>
+        new("MI801", at, $"[Code]: {expected} was expected here, and '{found}' was found.");
+
+    /// <param name="what">The construct, starting with a capital: it starts the sentence.</param>
+    public static ScriptError CodeNotSupported(Origin at, string what) =>
+        new("MI802", at, $"[Code]: {what} is not supported.");
+
+    public static ScriptError CodeUnknownName(Origin at, string name) =>
+        new("MI803", at, $"[Code]: '{name}' is not known. It is not declared above this line, and it is not one of the support functions, constants and types that are supported.");
+
+    public static ScriptError CodeDuplicateName(Origin at, string name) =>
+        new("MI804", at, $"[Code]: '{name}' is declared already, or is a support function, a constant or a type.");
+
+    public static ScriptError CodeArgumentCount(Origin at, string name, int takes, int given) =>
+        new("MI805", at, $"[Code]: '{name}' takes {Count(takes, "argument")}, and {(given == 1 ? "1 is" : given + " are")} given.");
+
+    /// <param name="what">What has the wrong type, starting with a capital.</param>
+    /// <param name="wanted">The type that is needed, with its article: "a Boolean".</param>
+    public static ScriptError CodeWrongType(Origin at, string what, string wanted, string found) =>
+        new("MI806", at, $"[Code]: {what} is {found}, where {wanted} is needed.");
+
+    public static ScriptError CodeEventDeclaration(Origin at, string name, string declaration) =>
+        new("MI807", at, $"[Code]: the event '{name}' must be declared as '{declaration}'");
+
+    public static ScriptError CodeEventNotSupported(Origin at, string name) =>
+        new("MI808", at, $"[Code]: the event '{name}' is not supported. Nothing would call it.");
+
+    public static ScriptError CheckNotAFunction(Origin at, string name) =>
+        new("MI809", at, $"Check: '{name}' is not a function in [Code] that takes nothing and gives a Boolean.");
+
+    public static ScriptError CodeImport(Origin at, string text) =>
+        new("MI810", at, $"[Code]: the import '{text}' is not supported. An import is 'Name@library.dll stdcall': a function of a library in Windows' system folder, named without a path.");
+
+    /// <param name="what">What the import has that can't be passed, as the object of "has".</param>
+    public static ScriptError CodeImportType(Origin at, string name, string what) =>
+        new("MI811", at, $"[Code]: the import '{name}' has {what}, which is not supported. An import takes whole numbers, Booleans, handles and strings, and gives a whole number, a Boolean, a handle or nothing.");
+
+    /// <param name="what">What needs the variable, starting with a capital.</param>
+    public static ScriptError CodeNotAVariable(Origin at, string what) =>
+        new("MI812", at, $"[Code]: {what} needs a variable here.");
+
+    public static ScriptError CodeTextNotClosed(Origin at) =>
+        new("MI813", at, "[Code]: a string on this line has no closing quote.");
+
+    public static ScriptError CodeCommentNotClosed(Origin at) =>
+        new("MI814", at, "[Code]: the comment that starts on this line is never closed.");
+
+    public static ScriptError CodeCharacter(Origin at, char character) =>
+        new("MI815", at, $"[Code]: the character '{character}' is not part of anything here.");
+
+    public static ScriptError CodeNumber(Origin at, string text) =>
+        new("MI816", at, $"[Code]: '{text}' is not a number that is supported. A number has up to 32 bits.");
+
+    public static ScriptError CodeBreakOutsideLoop(Origin at) =>
+        new("MI817", at, "[Code]: 'Break' is outside a loop.");
+
+    public static ScriptError CodeNotConstant(Origin at, string name) =>
+        new("MI818", at, $"[Code]: the constant '{name}' is given a value that is not worked out from numbers, strings and other constants.");
+
+    public static ScriptError CodeDivisionByZero(Origin at) =>
+        new("MI819", at, "[Code]: this divides by zero.");
+
+    public static ScriptError CodeNotCallable(Origin at, string name) =>
+        new("MI820", at, $"[Code]: '{name}' is not a function or a procedure, so it can't be given arguments.");
+
+    private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 }

@@ -34,6 +34,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     private readonly SetupCommandLine line;
     private readonly string setupProgram;
     private readonly SetupLog log;
+    private readonly SetupCode? code;
     private readonly SetupConstants constants;
     private readonly WizardTexts texts;
     private readonly WizardChoices choices;
@@ -77,8 +78,11 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     /// <param name="log">The log (TDD 6.5); left out, none is kept.</param>
     /// <param name="pages">The pages to show; left out, the ones the script calls for.</param>
     /// <param name="scale">A scale in per cent to draw at whatever the monitor's, for the check pictures.</param>
+    /// <param name="code">The script's <c>[Code]</c> (TDD 4.6): told of each page as it is shown, given the
+    /// wizard's choices, and passed to the installation.  Left out, no code is run.</param>
     public WizardWindow(InstallerPackage package, IInstallPlaces places, Language language, PreviousInstallation? previous,
-        SetupCommandLine line, string setupProgram, SetupLog? log = null, IReadOnlyList<WizardPage>? pages = null, int? scale = null)
+        SetupCommandLine line, string setupProgram, SetupLog? log = null, IReadOnlyList<WizardPage>? pages = null, int? scale = null,
+        SetupCode? code = null)
     {
         this.package = package;
         this.places = places;
@@ -87,10 +91,12 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         this.line = line;
         this.setupProgram = setupProgram;
         this.log = log ?? SetupLog.None();
+        this.code = code;
         script = package.Script;
         constants = new SetupConstants(places, language, line.Parameters);
         texts = new WizardTexts(script, language, constants);
         choices = new WizardChoices(script, constants, previous, line);
+        choices.GiveTo(code, places, language, line.Parameters);
         this.pages = pages ?? WizardPages.For(script, previous);
         alone = this.pages.Count == 1 && this.pages[0] == WizardPage.Installing;
         fixedScale = scale is not null;
@@ -118,8 +124,21 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     {
         Win32.ShowWindow(Window, Win32.SwShow);
         Win32.SetForegroundWindow(Window);
+        Changed();
         Windows.Run(Window);
         return ExitCode;
+    }
+
+    /// <summary>
+    /// Tells the script's code which page is up (<c>CurPageChanged</c>, TDD 4.6).  The code can tick and untick
+    /// tasks there, so the tasks page's boxes are set again from the choices.
+    /// </summary>
+    private void Changed()
+    {
+        if (code is null) return;
+
+        code.PageChanged(WizardPages.CodeId(Page));
+        foreach (var (task, tick) in taskBoxes) Windows.Tick(tick, choices.IsTicked(task));
     }
 
     /// <summary>
@@ -519,6 +538,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
 
         index++;
         Show(Page);
+        Changed();
     }
 
     private void Back()
@@ -528,6 +548,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         Leave();
         index--;
         Show(Page);
+        Changed();
     }
 
     private bool FolderIsGood()
@@ -579,10 +600,14 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
 
     private void Install()
     {
+        // The code is told of Preparing to Install, which has nothing to show here, and then of Installing, as an
+        // installer Inno Setup made tells it (checked 31 December 2026).
+        code?.PageChanged(CodePages.Preparing);
         index = pages.ToList().IndexOf(WizardPage.Installing);
         Show(Page);
+        Changed();
 
-        var request = choices.Request(package, places, language, setupProgram, line.Parameters) with { Log = log.Line };
+        var request = choices.Request(package, places, language, setupProgram, line.Parameters) with { Log = log.Line, Code = code };
         Start((events, cancellation) => Installer.Run(request, events, cancellation));
     }
 
@@ -695,6 +720,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
                 runTicks = [.. afterInstall.Select(_ => true)];
                 index = pages.ToList().IndexOf(WizardPage.Finished);
                 Show(Page);
+                Changed();
                 return;
 
             case InstallOutcome.Refused:
@@ -734,6 +760,14 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
             if (!started) Box(texts.Message("ErrorExecutingProgram", afterInstall[i].Filename), Win32.MbIconWarning);
         }
 
+        Done();
+    }
+
+    /// <summary>The end of an installation that worked: the script's code is told (<c>CurStepChanged(ssDone)</c>),
+    /// and the window goes.</summary>
+    private void Done()
+    {
+        code?.Done();
         Close(SetupExit.Installed);
     }
 
@@ -745,7 +779,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         // On the last page the installation is done: the window goes, and nothing is started.
         if (Page == WizardPage.Finished)
         {
-            Close(SetupExit.Installed);
+            Done();
             return;
         }
 

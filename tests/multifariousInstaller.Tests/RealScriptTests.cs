@@ -1,9 +1,11 @@
+using MultifariousInstaller.Setup.Code;
+
 namespace MultifariousInstaller.Tests;
 
 /// <summary>
 /// Real scripts, which are not in the repository.  <c>MFI_TESTSCRIPTS</c> names the folders they are under, with
 /// semicolons between them; every <c>.iss</c> file below those folders must read without an error, and so must its
-/// languages (TDD 9.1).  Without the variable the test is skipped.
+/// languages (TDD 9.1) and its <c>[Code]</c> (TDD 4.6).  Without the variable the test is skipped.
 /// </summary>
 public class RealScriptTests
 {
@@ -24,6 +26,7 @@ public class RealScriptTests
         Assert.NotEmpty(scripts);
 
         var failures = new List<string>();
+        var withCode = 0;
         foreach (var script in scripts)
         {
             var result = ScriptReader.Read(script);
@@ -37,10 +40,20 @@ public class RealScriptTests
             // Its languages, from the bundled message files and its own (TDD 4.5).
             var languages = SetupLanguages.Load(result.Script, TestLanguages.Bundled);
             failures.AddRange(languages.Errors.Select(error => error.ToString()));
+
+            // Its [Code], read and checked as the compiler does it (TDD 4.6).
+            var code = ScriptCode.Read(result.Script);
+            failures.AddRange(code.Errors.Select(error => error.ToString()));
+            if (result.Script.Code.Any(line => line.Text.Trim().Length > 0)) withCode++;
+            foreach (var use in languages.Languages is null ? [] : code.CustomMessageUses)
+            {
+                failures.AddRange(languages.Languages!.Where(language => !language.CustomMessages.ContainsKey(use.Name))
+                    .Select(language => $"{use.Origin.File}({use.Origin.Line}): the language '{language.Name}' has no custom message '{use.Name}'."));
+            }
         }
 
         Assert.True(failures.Count == 0, $"{scripts.Count} scripts read, with errors:{Environment.NewLine}{string.Join(Environment.NewLine, failures)}");
-        TestContext.Current.SendDiagnosticMessage("{0} real scripts read.", scripts.Count);
+        TestContext.Current.SendDiagnosticMessage("{0} real scripts read, {1} of them with [Code].", scripts.Count, withCode);
     }
 
     private static IEnumerable<string> Scripts(string folder)

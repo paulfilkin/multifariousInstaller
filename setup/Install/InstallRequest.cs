@@ -44,6 +44,10 @@ public sealed record InstallRequest(InstallerPackage Package, IInstallPlaces Pla
     /// <summary>Takes a line for the log (TDD 6.5): what was written, what was left out and why.  The lines are
     /// English, whatever setup's language.  Called on the thread the installation runs on.</summary>
     public Action<string>? Log { get; init; }
+
+    /// <summary>The script's <c>[Code]</c>, for the events while installing and the <c>Check</c> functions
+    /// (TDD 4.6).  Null for a script that has neither.</summary>
+    public SetupCode? Code { get; init; }
 }
 
 /// <summary>How starting a <c>[Run]</c> program went.</summary>
@@ -127,6 +131,10 @@ public enum InstallOutcome
 
     /// <summary>It was not started: see <see cref="InstallResult.Refusal"/>.</summary>
     Refused,
+
+    /// <summary>The script's code failed in <c>CurStepChanged(ssInstall)</c>, which is before anything is
+    /// installed.  Nothing is changed.</summary>
+    StoppedByCode,
 }
 
 /// <summary>Why setup doesn't install from an installer.</summary>
@@ -134,11 +142,9 @@ public enum InstallRefusal
 {
     None,
 
-    /// <summary>The script has <c>[Code]</c>, which nothing runs yet (TDD 4.6).</summary>
+    /// <summary>The script has <c>[Code]</c>, or a <c>Check</c> that asks a function in it, and the installation
+    /// was asked for without what runs the code (<see cref="InstallRequest.Code"/>).  Setup always gives it.</summary>
     Code,
-
-    /// <summary>A <c>[Run]</c> entry has a <c>Check</c>, which asks a function in <c>[Code]</c>.</summary>
-    Check,
 
     /// <summary>The script installs for all users, and setup can't ask for administrator rights yet (TDD 5.4).
     /// Setup gives this before it starts; an installation itself goes wherever its places are.</summary>

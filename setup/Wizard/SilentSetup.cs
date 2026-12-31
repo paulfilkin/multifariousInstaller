@@ -40,6 +40,10 @@ public sealed record SilentInstallation(InstallerPackage Package, IInstallPlaces
 
     /// <summary>Changes the installation asked for before it is made, for a test.</summary>
     public Func<InstallRequest, InstallRequest>? Change { get; init; }
+
+    /// <summary>The script's <c>[Code]</c> (TDD 4.6), whose <c>InitializeSetup</c> has been called; null for a
+    /// script without code.</summary>
+    public SetupCode? Code { get; init; }
 }
 
 /// <summary>
@@ -55,6 +59,10 @@ public sealed record SilentInstallation(InstallerPackage Package, IInstallPlaces
 /// <item>A file that can't be written is asked about.  With <c>/SUPPRESSMSGBOXES</c> the answer is to stop, which
 /// undoes the installation and ends setup with exit code 5.</item>
 /// <item>What stops setup is reported in a message box, and with <c>/SUPPRESSMSGBOXES</c> by the exit code alone.</item>
+/// <item>The script's code is told of each page a wizard would show, in the wizard's order, and of Preparing to
+/// Install before the Installing page (<c>CurPageChanged</c>), so code that ticks tasks on the tasks page does it
+/// here too.  A page's check is made as the page is left, so the code is told of no page after one that setup
+/// ends on.</item>
 /// </list>
 /// </summary>
 [SupportedOSPlatform("windows")]
@@ -81,33 +89,70 @@ public static class SilentSetup
             return SetupExit.NotStarted;
         }
 
-        // The checks the pages make when Next is pressed.
-        if (DestinationFolder.Problem(texts, choices.AppFolder) is { } wrong) return Stop(wrong);
-        if (choices.MakesGroup && StartMenuFolder.Problem(texts, choices.GroupName) is { } unusable) return Stop(unusable);
-
-        var needed = what.Package.Files.Sum(file => file.Size);
-        if (DestinationFolder.SpaceQuestion(texts, choices.AppFolder, needed, what.Free) is { } room)
+        // The checks the folder's page makes when Next is pressed.  An exit code when setup ends here.
+        var folderChecked = false;
+        int? Folder()
         {
-            log.Line("The drive has less room than the installation needs");
-            if (boxes && !ui.Ask(room, what.Language.Message("DiskSpaceWarningTitle")))
+            folderChecked = true;
+            if (DestinationFolder.Problem(texts, choices.AppFolder) is { } wrong) return Stop(wrong);
+
+            var needed = what.Package.Files.Sum(file => file.Size);
+            if (DestinationFolder.SpaceQuestion(texts, choices.AppFolder, needed, what.Free) is { } room)
             {
-                log.Line("Answered: No");
-                return SetupExit.CancelledBefore;
+                log.Line("The drive has less room than the installation needs");
+                if (boxes && !ui.Ask(room, what.Language.Message("DiskSpaceWarningTitle")))
+                {
+                    log.Line("Answered: No");
+                    return SetupExit.CancelledBefore;
+                }
+
+                log.Line(boxes ? "Answered: Yes" : "Fixed answer: Yes");
             }
 
-            log.Line(boxes ? "Answered: Yes" : "Fixed answer: Yes");
+            return null;
         }
+
+        // The check the Start menu folder's page makes.
+        var groupChecked = false;
+        int? Group()
+        {
+            groupChecked = true;
+            return choices.MakesGroup && StartMenuFolder.Problem(texts, choices.GroupName) is { } unusable ? Stop(unusable) : null;
+        }
+
+        // The pages up to Ready to Install, which the code can change the choices on.  Each page's check is made as
+        // the page is left, so the code is told of no page after one that setup ends on.
+        var code = what.Code;
+        choices.GiveTo(code, what.Places, what.Language, line.Parameters);
+        foreach (var page in WizardPages.For(script, what.Previous).TakeWhile(page => page != WizardPage.Installing))
+        {
+            code?.PageChanged(WizardPages.CodeId(page));
+            if (page == WizardPage.SelectDir && Folder() is { } ended) return ended;
+            if (page == WizardPage.SelectProgramGroup && Group() is { } stopped) return stopped;
+        }
+
+        // The checks of a page a wizard would not show, where the folder or the name came from the command line.
+        if (!folderChecked && Folder() is { } refused) return refused;
+        if (!groupChecked && Group() is { } unnamed) return unnamed;
+
+        code?.PageChanged(CodePages.Preparing);
+        code?.PageChanged(CodePages.Installing);
 
         var request = choices.Request(what.Package, what.Places, what.Language, what.SetupProgram, line.Parameters) with
         {
             Silent = true,
             Log = log.Line,
+            Code = code,
         };
         if (what.Change is not null) request = what.Change(request);
 
         var result = ui.Install((shown, cancellation) => Installer.Run(request, new Answers(shown, boxes, log), cancellation));
         switch (result.Outcome)
         {
+            case InstallOutcome.Installed:
+                code?.Done();
+                break;
+
             case InstallOutcome.Failed when boxes:
                 ui.Tell(string.Join("\r\n\r\n", new[] { result.Error, NotUndone(result), texts.Message("SetupAborted") }.Where(part => part is { Length: > 0 })),
                     error: true);

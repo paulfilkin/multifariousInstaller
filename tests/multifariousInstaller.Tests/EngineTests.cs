@@ -345,6 +345,194 @@ public class EngineTests
     }
 
     /// <summary>
+    /// The published engine with a script's code (TDD 4.6): the sample <c>Code.iss</c>, given an id, a registry key
+    /// and a mutex made for this run, installed very silently into the test's folder with <c>/DIR</c> and
+    /// uninstalled, with the events read from the two logs.  So the interpreter, its imports from Windows'
+    /// libraries and the uninstaller's record are run as NativeAOT compiled them.  It is a real installation, as
+    /// the silent one above is: its uninstall entry is in the registry of whoever runs the test, and the test
+    /// removes it whatever happens.  The temporary folder is the test's.
+    /// </summary>
+    [Fact]
+    public void ThePublishedEngine_RunsAScriptsCode_InSetupAndInTheUninstaller()
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Empty();
+        test.CopySample("Code");
+        var id = "multifariousInstaller.Tests." + Guid.NewGuid().ToString("N");
+        var keyPath = $@"Software\multifariousInstaller.Tests\{id}";
+        var entryPath = UninstallEntry.KeyPath(id);
+        var mutex = id + ".Running";
+        var temporary = test.Path("Temp");
+        var app = test.Path("App");
+        Directory.CreateDirectory(temporary);
+
+        var defines = new Dictionary<string, string> { ["AppId"] = id, ["SettingsKey"] = keyPath, ["RunningMutex"] = mutex };
+        var result = test.Compile(test.Path("Code.iss"), change: request => request with { Engine = engine!, Defines = defines });
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        var installer = result.Installer!;
+        const string Quiet = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-";
+
+        // The lines the code's events and the code itself wrote in a log, with the installation folder as <app>.
+        List<string> Code(string log) =>
+            [.. File.ReadAllLines(test.Path(log)).Where(line => line.Contains("   [Code] ")).Select(line => line[(line.IndexOf("   [Code] ", StringComparison.Ordinal) + 10)..].Replace(app, "<app>"))];
+
+        try
+        {
+            // The installer's data is good, its code included.
+            Assert.Equal(0, Check(installer));
+
+            // InitializeSetup gives False: exit code 1, nothing installed, and the code is still told setup ends.
+            Assert.Equal(1, Run(installer, $"{Quiet} /DIR=\"{app}\" /REFUSE=yes /LOG=\"{test.Path("refused.log")}\"", temporary));
+            Assert.False(Directory.Exists(app));
+            Assert.Equal(["InitializeSetup gave False", "DeinitializeSetup", "Log: The program was not open when setup started"], Code("refused.log")[^3..]);
+
+            // While the program runs: the code is asked first and finds the mutex through Windows, then setup
+            // finds it and ends.
+            using (new Mutex(initiallyOwned: false, mutex))
+            {
+                Assert.Equal(1, Run(installer, $"{Quiet} /DIR=\"{app}\" /LOG=\"{test.Path("running.log")}\"", temporary));
+                Assert.False(Directory.Exists(app));
+                var running = File.ReadAllLines(test.Path("running.log")).Select(line => line[(line.IndexOf("   ", StringComparison.Ordinal) + 3)..]).ToList();
+                Assert.Equal(
+                [
+                    "[Code] InitializeSetup gave True",
+                    $"The application is running: its mutex {mutex} is there (AppMutex)",
+                    "Nothing is asked, so setup ends",
+                    "[Code] DeinitializeSetup",
+                    "[Code] Log: The program was open when setup started",
+                    "Exit code 1",
+                ], running[^6..]);
+            }
+
+            // The installation: every event in order, with the command the code runs really run.
+            Assert.Equal(0, Run(installer, $"{Quiet} /DIR=\"{app}\" /NOICONS /TIPS=yes /LOG=\"{test.Path("setup.log")}\"", temporary));
+
+            Assert.Equal(
+            [
+                "Log: Switches: 8, the first /VERYSILENT",
+                @"Log: Texts: NOTES notes 96 26 1 C:\Example_Works\Notes.txt",
+                "Log: No earlier installation",
+                "InitializeSetup gave True",
+                "CurPageChanged(1)",
+                "Log: Page: Welcome",
+                "CurPageChanged(6)",
+                "Log: Page: Select Destination Location",
+                "CurPageChanged(8)",
+                "Log: Page: Select Start Menu Folder",
+                "CurPageChanged(9)",
+                "Log: Page: Select Additional Tasks",
+                "CurPageChanged(10)",
+                "Log: Page: Ready to Install",
+                "Log: Tasks: desktopicon not ticked, startup not ticked, tips ticked",
+                "CurPageChanged(11)",
+                "Log: Page: Preparing to Install",
+                "CurPageChanged(12)",
+                "Log: Page: Installing",
+                "CurStepChanged(ssInstall)",
+                "Check WasOpen gave False",
+                "CurStepChanged(ssPostInstall)",
+                $"Exec ran {Path.Combine(Environment.SystemDirectory, "cmd.exe")} /C exit 3: exit code 3",
+                "Log: The command gave 3",
+                "CurPageChanged(14)",
+                "Log: Page: Finished",
+                "CurStepChanged(ssDone)",
+                "Log: Pages shown: 8",
+                "DeinitializeSetup",
+                "Log: The program was not open when setup started",
+            ], Code("setup.log"), StringComparer.OrdinalIgnoreCase);
+
+            Assert.True(File.Exists(Path.Combine(app, "Notes.txt")));
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath)!)
+            {
+                Assert.Equal(app, key.GetValue("InstallFolder"));
+                Assert.Equal(["InstallFolder", "Tips"], key.GetValueNames().Order());
+            }
+
+            // Over it: the code finds the earlier installation in the registry.
+            Assert.Equal(0, Run(installer, $"{Quiet} /LOG=\"{test.Path("again.log")}\"", temporary));
+            Assert.Contains("Log: An earlier installation is in <app>", Code("again.log"));
+
+            // Notes the person wrote, which the uninstaller's code leaves when it is silent.
+            test.Write(@"App\Written\Mine.txt", "mine");
+            var uninstaller = Path.Combine(app, "unins000.exe");
+
+            // While the program runs, InitializeUninstall gives False once it has waited: exit code 1, nothing removed.
+            using (new Mutex(initiallyOwned: false, mutex))
+            {
+                Assert.Equal(1, Run(uninstaller, $"/VERYSILENT /SUPPRESSMSGBOXES /LOG=\"{test.Path("open.log")}\"", temporary));
+                Assert.Equal(["Log: The program is still open", "InitializeUninstall gave False"], Code("open.log"));
+                Assert.EndsWith("   Exit code 1", File.ReadAllLines(test.Path("open.log"))[^1]);
+                Assert.True(File.Exists(Path.Combine(app, "Notes.txt")));
+                using var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(entryPath);
+                Assert.NotNull(entry);
+            }
+
+            // The uninstallation: each event, the files still there at usUninstall and gone at usPostUninstall.
+            Assert.Equal(0, Run(uninstaller, $"/VERYSILENT /SUPPRESSMSGBOXES /LOG=\"{test.Path("uninstall.log")}\"", temporary));
+
+            Assert.True(Ended(test.Path("uninstall.log")), "The uninstaller's log has no last line.");
+            Assert.Equal(
+            [
+                "InitializeUninstall gave True",
+                "CurUninstallStepChanged(usAppMutexCheck)",
+                "CurUninstallStepChanged(usUninstall)",
+                @"Log: The notes in <app>\Written stay",
+                "CurUninstallStepChanged(usPostUninstall)",
+                "Log: The notes have gone",
+                "CurUninstallStepChanged(usDone)",
+            ], Code("uninstall.log"));
+
+            // What the person wrote is all that is left, and the registry is as it was before.
+            Assert.Equal([Path.Combine(app, "Written"), Path.Combine(app, @"Written\Mine.txt")], Directory.EnumerateFileSystemEntries(app, "*", SearchOption.AllDirectories).Order());
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath)) Assert.Null(key);
+            using (var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(entryPath)) Assert.Null(entry);
+
+            // Each copy has ended, so the test's folder can go.
+            foreach (var copy in Directory.GetDirectories(temporary, "mfi-uninstall-*"))
+                Assert.True(Deletable(Path.Combine(copy, "unins000.exe")), "A copy did not end.");
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(entryPath, throwOnMissingSubKey: false);
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
+            try
+            {
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKey(@"Software\multifariousInstaller.Tests", throwOnMissingSubKey: false);
+            }
+            catch (InvalidOperationException)
+            {
+                // Another test's key is still in it.
+            }
+        }
+    }
+
+    /// <summary>Whether a log gets its last line, the exit code, within a few seconds: an uninstaller's copy writes
+    /// it after the uninstaller that started it has given its exit code.</summary>
+    private static bool Ended(string log)
+    {
+        for (var tries = 0; tries < 150; tries++)
+        {
+            try
+            {
+                using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                if (reader.ReadToEnd().TrimEnd().Split('\n')[^1].Contains("   Exit code ")) return true;
+            }
+            catch (IOException)
+            {
+                // Not there yet.
+            }
+
+            Thread.Sleep(100);
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// <c>/CHECKPAGES</c> given to an uninstaller (TDD 9.2): a picture of its window, and its controls, in the
     /// language of the record.  Nothing is removed.  With <c>MFI_PAGES</c> the picture and the list are kept.
     /// </summary>

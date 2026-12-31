@@ -29,6 +29,18 @@ public static class WizardPages
         WizardPage.Installing, WizardPage.Finished,
     ];
 
+    /// <summary>A page's number as <c>CurPageChanged</c> is given it (TDD 4.6): its <c>wp</c> constant.</summary>
+    public static long CodeId(WizardPage page) => page switch
+    {
+        WizardPage.Welcome => CodePages.Welcome,
+        WizardPage.SelectDir => CodePages.SelectDir,
+        WizardPage.SelectProgramGroup => CodePages.SelectProgramGroup,
+        WizardPage.SelectTasks => CodePages.SelectTasks,
+        WizardPage.Ready => CodePages.Ready,
+        WizardPage.Installing => CodePages.Installing,
+        _ => CodePages.Finished,
+    };
+
     /// <summary>The pages shown, in order.</summary>
     /// <param name="previous">The installation before this one, or null.</param>
     public static IReadOnlyList<WizardPage> For(ScriptModel script, PreviousInstallation? previous)

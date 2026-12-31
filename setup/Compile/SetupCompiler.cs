@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using MultifariousInstaller.Setup.Code;
 using MultifariousInstaller.Setup.Messages;
 using MultifariousInstaller.Setup.Package;
 using MultifariousInstaller.Setup.Script;
@@ -75,6 +76,18 @@ public static class SetupCompiler
         // Without it Inno Setup installs in 32-bit mode: the 32-bit Program Files and the 32-bit view of the registry.
         // The setup engine is a 64-bit program and installs in 64-bit mode only (TDD 4.3).
         if (script.Directive("ArchitecturesInstallIn64BitMode") is null) errors.Add(ScriptErrors.InstallModeNotSupported(script.File));
+
+        // The script's [Code] (TDD 4.6): everything wrong with it, and each {cm:Name} it asks for in a text of its
+        // own, which every language needs as it needs the script's.
+        var code = ScriptCode.Read(script);
+        errors.AddRange(code.Errors);
+        foreach (var use in loaded.Languages is null ? [] : code.CustomMessageUses)
+        {
+            var without = loaded.Languages!.Where(language => !language.CustomMessages.ContainsKey(use.Name))
+                .Select(language => language.Name)
+                .ToList();
+            if (without.Count > 0) errors.Add(ScriptErrors.CustomMessageMissing(use.Origin, use.Name, without));
+        }
 
         var output = Output(request, script, errors);
         var icon = Icon(script, compilerFolder, errors);
