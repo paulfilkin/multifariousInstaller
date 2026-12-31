@@ -11,13 +11,14 @@ namespace MultifariousInstaller.Ui;
 /// The program's own message box (TDD 8.1), in place of Windows' one: its buttons in the interface language (Windows
 /// words Yes and No in its own), the theme's colours, right to left in a right-to-left language, and the zoom.  Enter presses
 /// the default button and Esc the one that changes nothing; Ctrl+C copies the title and message, as in Windows' box.
-/// Screen readers hear the message with each button, as they do for Windows' box.
+/// Screen readers hear the message with each button, as they do for Windows' box.  A question can word its own
+/// buttons, "Save" and "Don't save" for one about unsaved changes, in place of Yes and No.
 /// </summary>
 public sealed class MessageDialog : Window
 {
     private MessageBoxResult _result;
 
-    private MessageDialog(string text, string title, MessageBoxButton buttons, MessageBoxImage image, MessageBoxResult defaultResult)
+    private MessageDialog(string text, string title, IReadOnlyList<(MessageBoxResult Result, string Label)> buttons, MessageBoxImage image, MessageBoxResult defaultResult)
     {
         Title = title;
         SizeToContent = SizeToContent.WidthAndHeight;
@@ -32,12 +33,9 @@ public sealed class MessageDialog : Window
         AutomationProperties.SetHelpText(this, text);
 
         // Closed without a button (the title bar, Alt+F4): the answer that changes nothing.
-        var cancel = buttons switch
-        {
-            MessageBoxButton.YesNoCancel or MessageBoxButton.OKCancel => MessageBoxResult.Cancel,
-            MessageBoxButton.YesNo => MessageBoxResult.No,
-            _ => MessageBoxResult.OK,
-        };
+        var cancel = buttons.Any(b => b.Result == MessageBoxResult.Cancel) ? MessageBoxResult.Cancel
+            : buttons.Any(b => b.Result == MessageBoxResult.No) ? MessageBoxResult.No
+            : buttons[^1].Result;
         _result = cancel;
 
         var message = new TextBlock
@@ -65,7 +63,7 @@ public sealed class MessageDialog : Window
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(24, 22, 24, 20) };
         Button? first = null, chosen = null;
-        foreach (var (result, label) in ButtonsOf(buttons))
+        foreach (var (result, label) in buttons)
         {
             var isDefault = result == defaultResult;
             var button = UiKit.Button(isDefault ? "PrimaryButton" : "SecondaryButton", label, (_, _) => { _result = result; Close(); });
@@ -110,6 +108,15 @@ public sealed class MessageDialog : Window
     /// Centred on <paramref name="owner"/>, or on the main window when there is none, or on the screen.
     /// </summary>
     public static MessageBoxResult Show(Window? owner, string text, string title, MessageBoxButton buttons = MessageBoxButton.OK,
+        MessageBoxImage image = MessageBoxImage.None, MessageBoxResult defaultResult = MessageBoxResult.None) =>
+        Show(owner, text, title, [.. ButtonsOf(buttons)], image, defaultResult);
+
+    /// <summary>
+    /// Shows a message whose buttons have words of their own, in the order given, and waits for the answer: the result
+    /// of the button pressed.  Closing the box without a button answers Cancel where there is one, or else No, or
+    /// else the last button.
+    /// </summary>
+    public static MessageBoxResult Show(Window? owner, string text, string title, IReadOnlyList<(MessageBoxResult Result, string Label)> buttons,
         MessageBoxImage image = MessageBoxImage.None, MessageBoxResult defaultResult = MessageBoxResult.None)
     {
         var dialog = new MessageDialog(text, title, buttons, image, defaultResult);

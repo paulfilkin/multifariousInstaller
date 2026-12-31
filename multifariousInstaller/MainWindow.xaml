@@ -18,7 +18,7 @@
         </Grid.RowDefinitions>
 
         <!-- Top bar -->
-        <Border Grid.Row="0" Background="{DynamicResource TopBar}">
+        <Border x:Name="TopBar" Grid.Row="0" Background="{DynamicResource TopBar}">
             <Grid Margin="16,0,10,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -29,7 +29,19 @@
                 <TextBlock Text="{x:Static res:Strings.App_Name}" Foreground="{DynamicResource TopBarText}" FontFamily="{DynamicResource DisplayFont}"
                            FontSize="19" FontWeight="SemiBold" Margin="0,0,0,1" VerticalAlignment="Center" />
 
+                <!-- The script's name, marked while it has unsaved changes (TDD 8.5). -->
+                <TextBlock x:Name="ScriptName" Grid.Column="1" Foreground="{DynamicResource TopBarText}" Margin="22,0,16,0"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="OpenButton" Style="{StaticResource TopBarButton}" Click="OnOpen"
+                            AutomationProperties.Name="{x:Static res:Strings.Script_Open}">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource I.Open}" />
+                    </Button>
+                    <Button x:Name="SaveButton" Style="{StaticResource TopBarButton}" Click="OnSave"
+                            AutomationProperties.Name="{x:Static res:Strings.Script_Save}">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource I.Save}" />
+                    </Button>
                     <Button x:Name="MenuButton" Style="{StaticResource TopBarButton}" ToolTip="{x:Static res:Strings.Menu_Tooltip}" Click="OnMenu"
                             AutomationProperties.Name="{x:Static res:Strings.Menu_Tooltip}">
                         <Path Style="{StaticResource Icon}" Data="{StaticResource I.Menu}" />
@@ -38,7 +50,8 @@
             </Grid>
         </Border>
 
-        <!-- The script editor and the compiler's output (TDD 8.5); until they are built, a note. -->
+        <!-- The script editor, with its bar for Find, Replace and Go to line above it (TDD 8.5).  The compiler's
+             output comes below it. -->
         <Grid x:Name="Body" Grid.Row="1">
             <ContentControl x:Name="Host" Focusable="False" />
         </Grid>
@@ -48,6 +61,8 @@
             <DockPanel Margin="16,0" VerticalAlignment="Center">
                 <!-- The running version, far right; left out of check pictures so they don't date. -->
                 <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="28,0,0,0" />
+                <!-- Where the caret is in the script: its line and column. -->
+                <TextBlock x:Name="CaretText" DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="28,0,0,0" />
                 <TextBlock x:Name="StatusLeft" Style="{StaticResource Caption}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
             </DockPanel>
         </Border>

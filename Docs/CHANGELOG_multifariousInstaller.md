@@ -2,8 +2,18 @@
 
 ## 0.1.0 - unreleased
 
-- The application opens with its top bar, menu (About, Exit) and status bar, in light, dark and high-contrast themes,
-  with zoom.  Scripts can't be opened or compiled yet.
+- The application opens with its top bar, menu and status bar, in light, dark and high-contrast themes, with zoom.
+  Scripts can't be compiled from it yet.
+- The application edits a script.  Sections, directive and parameter names, constants, comments and preprocessor
+  lines are coloured, and in `[Code]` Pascal's own words, strings, numbers and comments, with line numbers beside the
+  text.  New, Open, Save and Save as are in the menu with Ctrl+N, Ctrl+O, Ctrl+S and Ctrl+Shift+S, and Open and Save
+  in the top bar; a script can be dropped on the window or named on the command line, and the menu lists the ten
+  opened last.  A script is UTF-8, as the compiler takes it, and a save keeps its byte-order mark and its line
+  ending.  Unsaved changes are asked about with Save, Don't save and Cancel, and a save asks first when another
+  program has changed the file.  One bar above the editor is Find (Ctrl+F, F3 and Shift+F3 for next and previous,
+  with match case and whole word), Replace (Ctrl+H) and Go to line (Ctrl+G).  A match that is found has a fill
+  behind it and a pointer beside its line's number.  Tab types two spaces and Enter keeps the indent, so F6 moves
+  the keyboard between the editor and the top bar.  The status bar shows the caret's line and column.
 - The application has an icon of its own: a cube of blocks in a roundel with a ribbon round it.
 - `mic.exe` compiles a script from the command line, for build and release tools that call Inno Setup's compiler
   today: `mic script.iss`.  `/D<name>[=<value>]` defines a name before the script is read, `/O<folder>` and

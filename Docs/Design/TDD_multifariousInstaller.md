@@ -41,6 +41,8 @@ setup\                      the setup library; no UI
   Script\                   script reader and model                       exists
   Code\                     the Pascal subset (section 4.6)               exists
   Messages\                 message files and a script's languages        exists
+  Edit\                     what the editor asks about a script's text:
+                            its file, its colouring, find and replace (8.5)  exists
   Compile\                  the compiler (section 7.1)                    exists
   Package\                  an installer's data (section 7.2)             exists
   Install\                  installing from the data (section 5.2), and
@@ -57,7 +59,7 @@ Docs\CHANGELOG_multifariousInstaller.md
 Releases\                   installers; untracked
 ```
 
-`setup\` is a class library with no UI and nothing NativeAOT can't compile, because the engine uses its script model, its reader of an installer's data and its Pascal subset at install time, and the application and `cli\` use its reader and compiler.  The projects are named `multifariousInstaller.Setup`, `multifariousInstaller.Engine` and so on, with namespaces under `MultifariousInstaller`.
+`setup\` is a class library with no UI and nothing NativeAOT can't compile, because the engine uses its script model, its reader of an installer's data and its Pascal subset at install time, `cli\` uses its reader and compiler, and the application uses what `Edit\` gives the editor (section 8.5): the logic of the editor that needs no interface is in the library, where the tests reach it, since they can't reference the application.  The projects are named `multifariousInstaller.Setup`, `multifariousInstaller.Engine` and so on, with namespaces under `MultifariousInstaller`.
 
 ## 4. The script *(exists)*
 
@@ -566,7 +568,9 @@ The script editor, compile and output, on the interface framework vocabula uses.
 
 ### 8.1 Look
 
-Fluent controls, then a palette (`Ui/Themes/Light.xaml`, `Dark.xaml`, `HighContrast.xaml`), then the styles (`Ui/Theme.xaml`), put in the application's resources by `ThemeManager`.  Colours are reached only through `DynamicResource`, so a change of theme redraws open windows.  The palette is vocabula's: teal `#0E6E6E` and copper.  While Windows has a contrast theme on, the high-contrast palette is used whatever is chosen.  Type has three roles (`ThemeFonts`): interface, headings, and code for the editor and the output.  Windows are built in code, call `UiKit.Typeface`, `LanguageManager.Prepare` and `ThemeManager.ApplyTitleBar`, and use `MessageDialog`, never Windows' message box.  `WindowFit` keeps a window on its monitor after a move to one with other scaling.
+Fluent controls, then a palette (`Ui/Themes/Light.xaml`, `Dark.xaml`, `HighContrast.xaml`), then the styles (`Ui/Theme.xaml`), put in the application's resources by `ThemeManager`.  Colours are reached only through `DynamicResource`, so a change of theme redraws open windows.  The palette is vocabula's: teal `#0E6E6E` and copper.  While Windows has a contrast theme on, the high-contrast palette is used whatever is chosen.  Type has three roles (`ThemeFonts`): interface, headings, and code for the editor and the output.  Windows are built in code, call `UiKit.Typeface`, `LanguageManager.Prepare` and `ThemeManager.ApplyTitleBar`, and use `MessageDialog`, never Windows' message box.  A question can give `MessageDialog` buttons with words of their own: Save, Don't save and Cancel for unsaved changes.  `WindowFit` keeps a window on its monitor after a move to one with other scaling.
+
+The script editor has eight colours of its own, `CodeSection`, `CodeName`, `CodeConstant`, `CodeComment`, `CodePreprocessor`, `CodeKeyword`, `CodeText` and `CodeNumber`, one for each kind of run the library finds in a script (section 8.5), in all three palettes.  In light and dark each is 4.5:1 or better on `Surface`, the editor's background, and a test reads the palette files to check it.  The high-contrast palette takes Windows' own: the colour for links for headings, names and Pascal's words, the one for text set back for comments, and window text for the rest.
 
 The program's icon is `multifariousInstaller\Resources\multifariousInstaller.ico`, the project's own artwork: a cube of blocks in a roundel with a ribbon round it, in sizes from 16 to 256 pixels.  The project file sets it as the exe's icon, which its windows and the taskbar show.  At 24 pixels and below it is the cube in the roundel alone.  The mark is not drawn in the interface yet (the About window), and the setup engine has no icon.  Vocabula's is not used: it is vocabula's artwork.
 
@@ -582,19 +586,39 @@ One level from 50 % to 300 % (`Zoom`), for the area below the top bar and every 
 
 `ShortcutTable` is the one place a shortcut is defined; handlers ask `Shortcuts.Matches` or `Shortcuts.Run`, and tooltips come from `Shortcuts.Show`.  The settings keep only changes from the defaults.
 
+| Command | Default |
+|---|---|
+| New, Open, Save, Save as | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S |
+| Find, Replace, Go to line | Ctrl+F, Ctrl+H, Ctrl+G |
+| Find next, Find previous | F3, Shift+F3 |
+| Move on to the next part of the window | F6 |
+| Zoom in, out, to 100 % | Ctrl+Plus, Ctrl+Minus, Ctrl+0 |
+
+Each works wherever the keyboard is in the main window.  Tab types in the editor (section 8.5), so F6 is how the keyboard leaves it: from the editor to the top bar, then to the bar above the editor when it is open, then back to the editor.  Shift+Tab leaves the editor backwards.  The recent scripts are reached through the menu and have no shortcut.
+
 ### 8.5 The main window
 
-A 56 px top bar (name, menu), the body, and a 30 px status bar (a message screen readers read out, and the version).  Today the body shows a note that scripts can't be opened yet.
+A 56 px top bar (the program's name, the script's name, Open, Save and the menu), the body, and a 30 px status bar (a message screen readers read out, the caret's line and column, and the version).  The body is the script editor, with one bar above it for Find, Replace and Go to line.  The compiler's output is planned below the editor.
 
-*Planned*, against an earlier prototype of the application, which needed Inno Setup's compiler to be installed:
+**One script.**  A window has one script, and there are no tabs.  It opens on a script not yet saved, as New leaves it.  Opening another, from the menu, the recent list, the command line or a file dropped on the window, takes its place, after a question about unsaved changes with the buttons Save, Don't save and Cancel.  Closing the window asks the same.  Each start of the program is a window of its own.  The script's name is in the top bar and the title bar, with a mark while it has unsaved changes.  The menu's Recent list keeps the ten scripts opened or saved last, most recent first; one that has gone is taken off it with a message.
+
+**The file** (`setup\Edit\ScriptFile.cs`).  A script is opened by the compiler's own rule (section 4): UTF-8, with or without a byte-order mark, and any other file is refused with the compiler's error.  A save keeps the byte-order mark as it was found, and the file's line ending.  A file with more than one line ending is saved with the one most of its lines have, and that is Windows' for a tie and for a new script.  The encoding and the line ending are not shown.  A save asks first when another program has written the file since it was opened or saved here.  Open and Save as are Windows' own dialogs.
+
+**The editor** (`Ui\ScriptEditor.cs`) is WPF's own text box with the colouring drawn over it, and no package.  The caret, the selection, undo, the clipboard, input methods and what a screen reader is given are the text box's.  The box draws its text in no colour, and a layer over it draws the same characters, each run where the box gives its first character's place.  Nothing is measured apart from the box, so the two can't drift apart at any scaling or zoom.  The check for it is a picture with the box's text drawn in the colour for errors beneath the layer (`--show layer`, section 9.2): none of that colour shows at 100 %, at 150 % or at zoom 200 %.  Line numbers are drawn beside the text in the same way.  Selected text is drawn in the plain colour, since the script's colours on a selection fall to about 3:1.  Tab types two spaces and Enter keeps the line's indent.  Lines don't wrap, and a script reads left to right in every interface language.
+
+The colouring is by the reader's rules (`setup\Edit\ScriptColours.cs`), for eight kinds of run: a section's heading; a directive's or a parameter's name; a constant; a comment; a preprocessor line and each `{#Name}`; and in `[Code]` Pascal's own words, strings, numbers and comments.  It colours what a line is, not whether it is supported, which the compiler reports.  A file another script includes has lines before any heading, and each of those is coloured by its own form.  The whole script is read again at each change: the longest of the projects' scripts has under 300 lines.
+
+**The bar** (`Ui\FindBar.cs`).  Find selects the first match as the text is typed, with the keyboard left in the bar, and has match case, whole word, next, previous and the count of matches.  The match is marked so that it stands out as a plain selection doesn't: a fill behind it in the palette's colour for matches (`Highlight`, its characters in `OnHighlight`), and a pointer in the same colour before its line's number.  The mark lasts for as long as the match is the selection, so it stays when Esc gives the keyboard back to the editor and goes when the caret moves or the text changes.  A test reads the palettes for the characters on the fill, 4.5:1 or better, and for the fill and the pointer on their backgrounds, 3:1 or better.  Replace adds the replacement, Replace, and Replace all, which Undo takes back in one step.  Go to line takes a line number.  What is looked for is plain text, with no patterns.  Esc closes the bar and gives the keyboard back to the editor.  The searching is the library's (`setup\Edit\ScriptSearch.cs`).
+
+Against an earlier prototype of the application, which needed Inno Setup's compiler to be installed:
 
 | The prototype has | Here |
 |---|---|
-| Script editor with colouring | In scope |
-| Compile, with the output pane | In scope; errors jump to their line |
-| Find and replace | In scope, as part of the editor |
+| Script editor with colouring | Exists |
+| Compile, with the output pane | Planned; errors jump to their line |
+| Find and replace | Exists, as part of the editor |
 | Light and dark themes | In scope (section 8.1); no "classic" theme |
-| Recent scripts | In scope |
+| Recent scripts | Exists |
 | Options window | Later: theme, zoom and shortcuts need a Settings window |
 | A menu bar and a toolbar | Not used: the top bar and menu of section 8.5 |
 | Welcome window, Script Wizard | Not planned |
@@ -608,9 +632,11 @@ A 56 px top bar (name, menu), the body, and a 30 px status bar (a message screen
 
 `dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo`.  The engine is published with `dotnet publish engine\multifariousInstaller.Engine.csproj -c Release`.
 
-Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; the compiler and an installer's data (below); installing (below); the wizard's pages, texts and checks (below); uninstalling (below); silent installation (below); the Pascal subset (below); and the command-line compiler (below).  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
+Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; the compiler and an installer's data (below); installing (below); the wizard's pages, texts and checks (below); uninstalling (below); silent installation (below); the Pascal subset (below); the command-line compiler (below); and the editor's file, colouring and search (below).  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
 
-The sample scripts in `tests\multifariousInstaller.Tests\Scripts\` were written for the tests.  Together they have every feature of section 4, with a sample message file in `Scripts\Messages\`, and a test fails when a directive, a constant, or a type, support function, constant or event of `[Code]` is added without a sample.  The real scripts are not in the repository: one test reads every `.iss` file under the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, loads its languages and reads and checks its `[Code]`, and is skipped without it, so it never runs on GitHub.
+The sample scripts in `tests\multifariousInstaller.Tests\Scripts\` were written for the tests.  Together they have every feature of section 4, with a sample message file in `Scripts\Messages\`, and a test fails when a directive, a constant, or a type, support function, constant or event of `[Code]` is added without a sample.  The real scripts are not in the repository: one test reads every `.iss` file under the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, loads its languages and reads and checks its `[Code]`, and is skipped without it, so it never runs on GitHub.  A second test there does what the editor does with each of them: its file read and written back has the same bytes, and it is coloured whole.
+
+**The editor's tests** (section 8.5) are of the library's half, `setup\Edit\`: the runs of each kind of line, with the preprocessor's replacements inside constants, quoted values, comments over lines and a file with no heading; every sample script coloured whole, each line's runs inside the line, in order and none over another, and every line outside `[Code]` with a run; a file read and written back with the same bytes, for each byte-order mark and line ending, with and without a last line ending; a file with more than one line ending; a file that isn't UTF-8; find and replace in each direction and with each option.  One set reads the application's palette files, which the build copies beside the tests: a colour for every kind of run in all three, and each at 4.5:1 or better on the editor's background in light and dark.  The editor itself is the application's, and is checked by its pictures and the accessibility report (section 9.2) and by hand.
 
 The bundled message files (section 11) are copied beside the tests by the build.  The tests read every one of them, and compare each file's SHA-256 with `BundledFiles.sha256` in the tests project.
 
@@ -646,6 +672,9 @@ The application:
 | `--theme light\|dark\|system`, `--high-contrast` | The theme for this run |
 | `--language code`, `--zoom 125` | The language and zoom for this run |
 | `--settings file` | Read and write the preferences in that file, not the person's own |
+| A script's path | Open the script in the window.  One that can't be opened fails a check's run |
+| `--show find\|replace\|goto` | Open the bar above the editor for that use, with a match selected as it is while the keyboard is in the bar |
+| `--show layer` | The check of the editor's colouring layer (section 8.5): the text box's own text in the colour for errors beneath the layer, and a selection.  Where the layer is in step with the box, none of that colour shows |
 
 The engine: `/CHECK` loads Windows' controls, makes its window with a button and a progress bar without showing it, and ends with exit code 0, or 1 if any part failed.  It shows the published NativeAOT program starts and can make its interface.  Run on an installer, it also reads every file in the data through to the end, as an installation does, and ends with 1 if the data is damaged or a file doesn't read back.  It shows nothing.
 

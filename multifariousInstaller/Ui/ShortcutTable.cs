@@ -86,6 +86,17 @@ public static class ShortcutTable
         new("Window.ZoomIn", "Kb_ZoomIn", ShortcutScope.Window, S(Key.OemPlus, Ctrl)),
         new("Window.ZoomOut", "Kb_ZoomOut", ShortcutScope.Window, S(Key.OemMinus, Ctrl)),
         new("Window.ZoomReset", "Kb_ZoomReset", ShortcutScope.Window, S(Key.D0, Ctrl)),
+        // Tab types in the editor, so F6 is how the keyboard leaves it for the top bar (TDD 8.5).
+        new("Window.NextPanel", "Kb_NextPanel", ShortcutScope.Window, S(Key.F6)),
+        new("Script.New", "Kb_New", ShortcutScope.Window, S(Key.N, Ctrl)),
+        new("Script.Open", "Kb_Open", ShortcutScope.Window, S(Key.O, Ctrl)),
+        new("Script.Save", "Kb_Save", ShortcutScope.Window, S(Key.S, Ctrl)),
+        new("Script.SaveAs", "Kb_SaveAs", ShortcutScope.Window, S(Key.S, Ctrl | Shift)),
+        new("Editor.Find", "Kb_Find", ShortcutScope.Window, S(Key.F, Ctrl)),
+        new("Editor.Replace", "Kb_Replace", ShortcutScope.Window, S(Key.H, Ctrl)),
+        new("Editor.FindNext", "Kb_FindNext", ShortcutScope.Window, S(Key.F3)),
+        new("Editor.FindPrevious", "Kb_FindPrevious", ShortcutScope.Window, S(Key.F3, Shift)),
+        new("Editor.GoToLine", "Kb_GoToLine", ShortcutScope.Window, S(Key.G, Ctrl)),
     ];
 
     public static ShortcutCommand? Find(string id) => Commands.FirstOrDefault(c => c.Id == id);

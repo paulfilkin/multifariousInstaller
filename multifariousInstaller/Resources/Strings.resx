@@ -27,15 +27,69 @@
 
   <!-- The menu -->
   <data name="Menu_Tooltip" xml:space="preserve"><value>Menu</value></data>
+  <data name="Menu_New" xml:space="preserve"><value>New</value></data>
+  <data name="Menu_Open" xml:space="preserve"><value>Open…</value></data>
+  <data name="Menu_Recent" xml:space="preserve"><value>Recent</value></data>
+  <data name="Menu_RecentNone" xml:space="preserve"><value>No recent scripts</value></data>
+  <data name="Menu_Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Menu_SaveAs" xml:space="preserve"><value>Save as…</value></data>
+  <data name="Menu_Find" xml:space="preserve"><value>Find…</value></data>
+  <data name="Menu_Replace" xml:space="preserve"><value>Replace…</value></data>
+  <data name="Menu_GoToLine" xml:space="preserve"><value>Go to line…</value></data>
   <data name="Menu_About" xml:space="preserve"><value>About multifariousInstaller</value></data>
   <data name="Menu_Exit" xml:space="preserve"><value>Exit</value></data>
 
-  <!-- The main window, before a script is open -->
-  <data name="Start_Title" xml:space="preserve"><value>No script open</value></data>
-  <data name="Start_Text" xml:space="preserve"><value>Opening, editing and compiling scripts are not built yet.</value></data>
+  <!-- The script: its name in the top bar and the title bar, opening and saving it.
+       Script_Modified marks a script with unsaved changes; Script_Unsaved is what a screen reader is given for it.
+       Window_Title is the script's name, then the program's. -->
+  <data name="Script_Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Script_Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Script_DontSave" xml:space="preserve"><value>Don't save</value></data>
+  <data name="Script_Untitled" xml:space="preserve"><value>Untitled</value></data>
+  <data name="Script_Modified" xml:space="preserve"><value>● {0}</value></data>
+  <data name="Script_Unsaved" xml:space="preserve"><value>{0}, unsaved changes</value></data>
+  <data name="Window_Title" xml:space="preserve"><value>{0} - {1}</value></data>
+  <data name="Script_SaveQuestion" xml:space="preserve"><value>Save the changes to {0}?</value></data>
+  <data name="Script_ChangedOnDisk" xml:space="preserve"><value>{0} was changed by another program after it was opened here. Save over those changes?</value></data>
+  <data name="Script_OpenFailed" xml:space="preserve"><value>{0} could not be opened.
+
+{1}</value></data>
+  <data name="Script_SaveFailed" xml:space="preserve"><value>{0} could not be saved.
+
+{1}</value></data>
+  <data name="Script_RecentMissing" xml:space="preserve"><value>{0} is no longer there. It has been taken off the list of recent scripts.</value></data>
+  <data name="Script_FilterScripts" xml:space="preserve"><value>Inno Setup scripts</value></data>
+  <data name="Script_FilterAll" xml:space="preserve"><value>All files</value></data>
+
+  <!-- The script editor.  Editor_Name is what a screen reader is given for the text. -->
+  <data name="Editor_Name" xml:space="preserve"><value>Script</value></data>
+
+  <!-- The bar above the editor: Find, Replace and Go to line.
+       Find_What, Find_With and Find_Line name the three boxes for a screen reader. -->
+  <data name="Find_BarName" xml:space="preserve"><value>Find and replace</value></data>
+  <data name="Find_Label" xml:space="preserve"><value>Find</value></data>
+  <data name="Find_What" xml:space="preserve"><value>Text to find</value></data>
+  <data name="Find_ReplaceLabel" xml:space="preserve"><value>Replace with</value></data>
+  <data name="Find_With" xml:space="preserve"><value>Replacement text</value></data>
+  <data name="Find_MatchCase" xml:space="preserve"><value>Match case</value></data>
+  <data name="Find_WholeWord" xml:space="preserve"><value>Whole word</value></data>
+  <data name="Find_Next" xml:space="preserve"><value>Next match</value></data>
+  <data name="Find_Previous" xml:space="preserve"><value>Previous match</value></data>
+  <data name="Find_Replace" xml:space="preserve"><value>Replace</value></data>
+  <data name="Find_ReplaceAll" xml:space="preserve"><value>Replace all</value></data>
+  <data name="Find_Count" xml:space="preserve"><value>Matches: {0}</value></data>
+  <data name="Find_Replaced" xml:space="preserve"><value>Replaced: {0}</value></data>
+  <data name="Find_GoToLabel" xml:space="preserve"><value>Go to line</value></data>
+  <data name="Find_Line" xml:space="preserve"><value>Line number</value></data>
+  <data name="Find_Go" xml:space="preserve"><value>Go</value></data>
+  <data name="Find_LineRange" xml:space="preserve"><value>Type a line from 1 to {0}.</value></data>
+  <data name="Find_Close" xml:space="preserve"><value>Close</value></data>
 
   <!-- The status bar -->
   <data name="Status_Ready" xml:space="preserve"><value>Ready</value></data>
+  <data name="Status_Opened" xml:space="preserve"><value>Opened {0}</value></data>
+  <data name="Status_Saved" xml:space="preserve"><value>Saved {0}</value></data>
+  <data name="Status_Caret" xml:space="preserve"><value>Line {0}, column {1}</value></data>
   <data name="Status_Version" xml:space="preserve"><value>Version {0}</value></data>
   <data name="Zoom_Level" xml:space="preserve"><value>Zoom {0:P0}</value></data>
 
@@ -76,4 +130,14 @@ The details are in the log.</value></data>
   <data name="Kb_ZoomIn" xml:space="preserve"><value>Zoom in</value></data>
   <data name="Kb_ZoomOut" xml:space="preserve"><value>Zoom out</value></data>
   <data name="Kb_ZoomReset" xml:space="preserve"><value>Zoom to 100%</value></data>
+  <data name="Kb_NextPanel" xml:space="preserve"><value>Move between the editor and the top bar</value></data>
+  <data name="Kb_New" xml:space="preserve"><value>New script</value></data>
+  <data name="Kb_Open" xml:space="preserve"><value>Open a script</value></data>
+  <data name="Kb_Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Kb_SaveAs" xml:space="preserve"><value>Save as</value></data>
+  <data name="Kb_Find" xml:space="preserve"><value>Find</value></data>
+  <data name="Kb_Replace" xml:space="preserve"><value>Replace</value></data>
+  <data name="Kb_FindNext" xml:space="preserve"><value>Find next</value></data>
+  <data name="Kb_FindPrevious" xml:space="preserve"><value>Find previous</value></data>
+  <data name="Kb_GoToLine" xml:space="preserve"><value>Go to line</value></data>
 </root>
