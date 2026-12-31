@@ -2,7 +2,7 @@
 
 multifariousInstaller builds Windows installers from Inno Setup scripts (`.iss`) without Inno Setup.  It is for the installers multifarious makes: it reads the scripts those projects already have, and supports what they use, not everything Inno Setup does.
 
-Status, 31 December 2026: the repository, the application's shell, the script reader (sections 4.1 to 4.4), the message files with their reader (sections 4.5 and 11), the Pascal subset that runs a script's `[Code]` (section 4.6) and the compiler as a library (sections 7.1 and 7.2) exist.  The setup engine installs with a wizard or silently and uninstalls, for one person (sections 5 and 6).  Everything else in sections 4 to 7 is designed here and not built.  A section marked *planned* describes what an issue will build; change the section in the same branch as the code.
+Status, 31 December 2026: the repository, the application's shell, the script reader (sections 4.1 to 4.4), the message files with their reader (sections 4.5 and 11), the Pascal subset that runs a script's `[Code]` (section 4.6) the compiler (sections 7.1 and 7.2) and its command line (section 7.3) exist.  The setup engine installs with a wizard or silently and uninstalls, for one person (sections 5 and 6).  Everything else in sections 4 to 7 is designed here and not built.  A section marked *planned* describes what an issue will build; change the section in the same branch as the code.
 
 ## 1. Purpose and scope
 
@@ -48,7 +48,7 @@ setup\                      the setup library; no UI
   Wizard\                   the wizard's pages, texts and checks (5.1),
                             and a silent installation (section 6)         exists
   Bundled\                  Inno Setup's message files (section 11)       exists
-cli\                        the command-line compiler                     planned
+cli\                        the command-line compiler, mic.exe (7.3)      exists
 tests\                      unit tests, with their sample scripts         exists
 global.json                 the test runner (section 9.1)
 ThirdPartyNotices.txt       what is bundled, and its licence (section 11)
@@ -461,7 +461,7 @@ Each on a clean user account, for DVT Reminder's script and vocabula's: `/VERYSI
 
 Still to run, with the rest of the list: DVT Reminder's script and vocabula's as they stand, on a clean account; a silent installation over a release Inno Setup made, with the program running; and one started by a program's own updater.
 
-## 7. The compiler *(7.1 and 7.2 exist; 7.3 planned)*
+## 7. The compiler *(exists)*
 
 ### 7.1 What it does
 
@@ -515,15 +515,50 @@ The files of a `[Files]` entry go in folder by folder, a folder's files before t
 
 A signed installer was checked by hand with a self-signed test certificate (31 December 2026): the engine finds and reads its data as before, and a byte changed after signing is refused by the engine and fails the signature.
 
-### 7.3 The command line *(planned)*
+### 7.3 The command line *(exists)*
 
-The release tool these projects use runs `<compiler> <script>` in the script's folder, reads the output, and takes exit code 0 as success and anything else as failure, then looks for the installer the script names.  The command-line compiler does the same job as `ISCC.exe` for that call:
+The release tool these projects use runs `<compiler> <script>` in the script's folder, reads both of its outputs, and takes exit code 0 as success and anything else as failure, then looks for the installer the script names.  `mic.exe`, the program in `cli\`, does the same job as `ISCC.exe` for that call (decided 31 December 2026):
 
 ```
-mic <script.iss> [/DName=value] [/O<output folder>] [/F<output file name>] [/Q]
+mic [switches] <script.iss>
 ```
 
-Exit code 0 for a compiled installer, 1 for a bad command line, 2 for a script that doesn't compile.  Errors are `file(line): message` lines.  `mic` is a working name.
+| Switch | Long form | Does |
+|---|---|---|
+| `/D<name>[=<value>]` | `--define=<name>[=<value>]` | Defines a name before the script is read (section 4.1) |
+| `/O<folder>` | `--output-dir=<folder>` | Takes the place of the script's `OutputDir` |
+| `/F<name>` | `--output-filename=<name>` | Takes the place of the script's `OutputBaseFilename` |
+| `/Q` | `--quiet` | Prints errors only |
+| `/Qp` | `--quiet-progress` | Prints errors and progress |
+| `/?` | `--help` | Prints the switches and compiles nothing |
+
+- **The forms** are those of Inno Setup's help (Command Line Compiler Execution, read 31 December 2026): a short form after `/` or `-`, in any case, with its value straight after it, and a long form after `--`, in lower case, with its value after `=`.  A switch can come after the script.  One given twice has its later value.  A name defined with no value is there and empty, and a name's case doesn't matter.
+- **Refused.**  Every other switch in that help and in the preprocessor's is refused by name, with exit code 1, and never passed over: sign tools, no compression, no signing, the check of signatures, messages as JSON lines, the preprocessor's output alone, the output on or off, the compiler's version, folders and files to include, the preprocessor's options, and a script read from standard input.  So is a switch that isn't known, no script, and more than one.
+- **What it prints.**  To its output: `Compiling` and the script, `Compressing: nn %` each time the compressing passes another tenth, then `Installer:` with the installer's path, its size and the time taken.  To its error output: each error as a `file(line): message` line, or `file: message` for one about a file as a whole, then how many there were.  Every error is printed, not only the first (section 7.1).  `/Q` prints nothing to the output, and `/Qp` the progress alone.  Both outputs are UTF-8.  The texts are English, in `cli\CliTexts.cs`; an error's text is the library's.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | An installer was made, or `/?` printed the switches |
+| 1 | The command line can't be used, the setup engine is not beside the program, or the compiler itself failed |
+| 2 | The script doesn't compile, the script isn't there, or Ctrl+C stopped the compile.  No installer is left, whole or part |
+
+These are Inno Setup's, from the same page of its help.
+
+- **Paths.**  A script named without its folder is in the folder the program was started in.  What the script names is found from the script's own folder (section 7.1), wherever the program was started.  An output folder that is not a full path is taken from the folder the program was started in.  An output name is taken as it is, and `.exe` is added.
+- **Beside the program** are the setup engine, `multifariousInstaller.Engine.exe`, which every installer is a copy of, and Inno Setup's message files (section 11).  It looks for both there and nowhere else.  `dotnet publish cli\multifariousInstaller.Cli.csproj -c Release` makes that folder in one step: it publishes the engine as well and copies it in.
+- **NativeAOT.**  The program is published as the engine is, so it needs no .NET where it runs; it is 3.3 MB.  Its project sets `PublishAot` only while publishing.  Set always, it puts the NativeAOT compiler's package into the build of the tests, which reference the project, and that package's warning (section 12) then fails a test run that treats warnings as errors.
+- **Two parts.**  `CommandLine.Read` gives what a command line asks for, or what is wrong with it.  `CompilerRun.Run` takes the arguments, two writers and the engine's path, calls `SetupCompiler.Compile` and gives the exit code.  The tests call both.
+
+**Checked against `ISCC.exe` 6.5.4** (31 December 2026), with a script written for the check and both programs given the same command lines from the same folders.  The same from both: the exit codes for an installer, a script that doesn't compile, a script that isn't there, a switch that isn't known, no script and two scripts; where the installer goes with and without `/O`, with a relative `/O` and from another folder; a define with no value, and one given twice in two cases; `/F` with `.exe` in it, which gives `name.exe.exe`; a switch after the script; nothing printed to the output under `/Q`; and errors on the error output.  Where they differ:
+
+| | `ISCC.exe` 6.5.4 | Here |
+|---|---|---|
+| The long forms | Not known: they are in the help of a later version | Taken |
+| `/?` | The switches on the error output, exit code 1 | The switches on the output, exit code 0 |
+| Errors | The first one, as `Error on line n in file: message` | Every one, as `file(line): message` |
+| A banner and a line for each step and file | Printed | Not printed |
+
+DVT Reminder's script and vocabula's were compiled by the published program as they stand, into another folder with `/O`, and the engine read each installer's data back with `/CHECK`.
 
 ## 8. The application
 
@@ -573,7 +608,7 @@ A 56 px top bar (name, menu), the body, and a 30 px status bar (a message screen
 
 `dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo`.  The engine is published with `dotnet publish engine\multifariousInstaller.Engine.csproj -c Release`.
 
-Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; the compiler and an installer's data (below); installing (below); the wizard's pages, texts and checks (below); uninstalling (below); silent installation (below); and the Pascal subset (below).  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
+Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; the compiler and an installer's data (below); installing (below); the wizard's pages, texts and checks (below); uninstalling (below); silent installation (below); the Pascal subset (below); and the command-line compiler (below).  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
 
 The sample scripts in `tests\multifariousInstaller.Tests\Scripts\` were written for the tests.  Together they have every feature of section 4, with a sample message file in `Scripts\Messages\`, and a test fails when a directive, a constant, or a type, support function, constant or event of `[Code]` is added without a sample.  The real scripts are not in the repository: one test reads every `.iss` file under the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, loads its languages and reads and checks its `[Code]`, and is skipped without it, so it never runs on GitHub.
 
@@ -582,6 +617,8 @@ The bundled message files (section 11) are copied beside the tests by the build.
 **The compiler's tests** compile the sample script `Scripts\Compile.iss`, and scripts they write, in a folder of their own in the temporary folder, and delete it afterwards.  They add what a repository can't hold: an icon drawn in code, a hidden file and folders with nothing in them.  The tests' own program stands in for the setup engine, since any Windows program can be the front of an installer.  They check every file read back byte for byte, the model and languages of every sample script written and read back, the version details and icon in the installer's resources, data cut short or with a byte changed (refused wherever the cut or the byte is), bytes added after the data as signing adds them, a file longer than two blocks, progress, cancelling, and each error.
 
 Six tests run the published engine, named in the `MFI_ENGINE` environment variable.  One compiles the sample with it and runs the result with `/CHECK` (section 9.2), whole, cut short, with a byte changed and with bytes added after it.  One compiles the sample `Scripts\Wizard.iss` with it and runs the result with `/CHECKPAGES` in English at 100 % and 150 %, Dutch, and Arabic at 100 % and 150 %: it checks that there is a picture of the language dialog, of every page and of a `/SILENT` installation's window, as wide as the wizard at that scale, that no control Tab stops at is without a name, and, in English, the texts of the list.  One makes an installation in its own folder, with registry values under the tests' own key, a record that lists them and the engine as `unins000.exe`, and runs that with `/VERYSILENT /SUPPRESSMSGBOXES`, with its temporary folder the test's too: exit code 1 and nothing removed with a byte of the record changed, then exit code 0 with what the record lists gone when the code comes back, the folder gone soon after, the copy left in the temporary folder, and that copy cleared by the next uninstaller.  One runs such an uninstaller with `/CHECKPAGES` in English and Arabic at 100 % and 150 %.  One installs silently, and is the only test that makes a real installation: a script of its own, with no shortcuts and no programs to run, compiled with the engine and installed into the test's folder with `/DIR`, its registry values under the tests' own key and its temporary folder the test's.  Its uninstall entry is in the registry of whoever runs it, under an id made for that run; the installation's own silent uninstall removes it, and the test removes it again whatever happened.  It checks `/HELP` with nothing shown; exit code 1 and nothing installed while the script's mutex is held, for a log that can't be made and for a folder Windows can't use, with a log left in the temporary folder for the last; an installation by `/DIR`, `/NOICONS`, `/TASKS`, `/LANG` and `/LOG` with what the log holds; a `/SILENT /NOCANCEL` run over it with no choice given, which keeps the folder, the language and the tasks and numbers its log after the one there; and the uninstaller's `/LOG`.  One runs a script's code, and makes a real installation in the same way: the sample `Scripts\Code.iss`, given an id, a registry key and a mutex made for that run, installed very silently and uninstalled, with the events read from the two logs.  It checks `InitializeSetup` giving False; the mutex held, which the code finds through its import before setup does; every event of an installation in order, with a command the code runs and the tasks it ticks; an earlier installation found in the registry; the uninstaller stopped by `InitializeUninstall` while the mutex is held; and the uninstaller's events, with what a person wrote left.  With `MFI_PAGES` naming a folder, the pictures, the lists and the installer are kept there to look at.  All six are skipped without `MFI_ENGINE`, so they don't run on GitHub, where the check doesn't publish the engine.
+
+**The command-line compiler's tests** (section 7.3) read command lines: each switch in each form and case, a define with and without a value, a switch given twice or after the script, each switch that is refused, each that isn't known or lacks what it needs, no script and two.  A second set runs `CompilerRun` with the tests' own program as the engine: what is printed and to which output, with `/Q` and `/Qp`; what a define, an output folder and an output name change; every error of a script with its file and line; a script that isn't there; each exit code; the engine missing; and a compile that is cancelled.  One more test runs the published program, named in the `MFI_COMPILER` environment variable and skipped without it: from another folder it compiles the sample, has the engine read the installer back with `/CHECK`, and checks a relative script and output folder, an error's line and the exit codes 0, 1 and 2.
 
 **The wizard's tests** take the library's half of the wizard (section 5.1) with plain values: the pages a script calls for with and without an earlier installation, the language from `/LANG`, an earlier installation and Windows' language, the texts, the choices and the Ready page's list, each thing wrong with a folder or a Start menu folder's name, the two questions, the refusals, the exit codes and the command line.  One compiles `Scripts\Wizard.iss`, installs what the choices ask for into the test's own places, and checks what a second run starts from.  The window itself is the engine's, and is checked by the pictures and lists above and by hand.
 
@@ -593,7 +630,7 @@ Six tests run the published engine, named in the `MFI_ENGINE` environment variab
 
 **The Pascal subset's tests** (section 4.6) run code written in the test against a host of the test's own: each statement, operator, type and support function with the values an installer Inno Setup made gave for it, `var` parameters, imports that call Windows' own functions, each failure while running, and each compile error with its id and line, the `Check:` rule and the constants in a text for `ExpandConstant` among them.  A second set runs the events in setup and the uninstaller with the real code in the test's own places: the sample `Scripts\Code.iss` installed silently and uninstalled, with its events read from the log and its message box answered each way; the order of the steps, the checks and the programs; what a False or a failure in each event does, with the exit code; the tasks the code ticks and asks about; what the code can and can't have before the wizard is there and in the uninstaller; the record with its code, custom messages and Start menu folder; the compiler's errors from code; and the code's own functions on real files, links, registry values and programs.
 
-The library has `IsAotCompatible` set, which turns the trim and AOT analysers on at every build.  The engine uses the library to read its data, for the wizard, to install and to run a script's code, so publishing the engine compiles those parts with NativeAOT, and it must publish with no trim or AOT warning.  The script reader and the compiler are not in the engine; publishing a NativeAOT program that calls them is still a check made by hand.  For the installation code, before the engine called it, that check was made on 31 December 2026, with a program written for it and the engine's own settings: the sample compiled, installed, undone and read back, the shortcuts made, Windows' folders asked for and a program started, with no trim or AOT warning.  It found one fault the unit tests could not: Windows' words for an error were not reached, so a person would have seen .NET's name for it.
+The library has `IsAotCompatible` set, which turns the trim and AOT analysers on at every build.  The engine uses the library to read its data, for the wizard, to install and to run a script's code, so publishing the engine compiles those parts with NativeAOT, and it must publish with no trim or AOT warning.  The script reader and the compiler are not in the engine: they are compiled with NativeAOT when the command-line compiler is published (section 7.3), which must give no trim or AOT warning either, and the test of the published program runs them.  For the installation code, before the engine called it, that check was made on 31 December 2026, with a program written for it and the engine's own settings: the sample compiled, installed, undone and read back, the shortcuts made, Windows' folders asked for and a program started, with no trim or AOT warning.  It found one fault the unit tests could not: Windows' words for an error were not reached, so a person would have seen .NET's name for it.
 
 On GitHub the "Build and test" check (`.github\workflows\ci.yml`) builds `multifariousInstaller.sln` in Release with warnings as errors, then runs the unit tests with `-p:TreatWarningsAsErrors=true`.  A change that only touches documents skips both.  The release workflow publishes the engine project alone.
 
@@ -663,4 +700,4 @@ multifariousInstaller itself is under the MIT licence (`LICENSE`), which allows 
 
 - **Antivirus and SmartScreen.**  Inno Setup's setup stub is widely known; this engine is new, so its installers start with no reputation.  Signing the installers is the mitigation, and the first public release made with it should be watched.
 - **Behaviour not written down.**  Inno Setup's documentation doesn't cover every default.  Where a script depends on one, the check is the behaviour of an installer Inno Setup made, on a clean account, recorded in the issue.
-- **The .NET SDK on the build machine.**  SDK 10.0.100 publishes the engine with runtime 10.0.0, which has a known fault in its Brotli decoder (GHSA-p3jp-9v83-76w9, fixed in 10.0.14).  The engine carries that decoder (section 7.2), so installers for release must be built with an updated SDK.  Until then the build shows warning NU1903.
+- **The .NET SDK on the build machine.**  SDK 10.0.100 publishes the engine with runtime 10.0.0, which has a known fault in its Brotli decoder (GHSA-p3jp-9v83-76w9, fixed in 10.0.14).  The engine carries that decoder (section 7.2), so installers for release must be built with an updated SDK.  Until then the build shows warning NU1903 for the engine, and publishing the command-line compiler shows it for that program too (section 7.3).

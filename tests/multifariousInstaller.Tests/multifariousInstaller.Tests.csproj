@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\setup\multifariousInstaller.Setup.csproj" />
+    <!-- The command-line compiler: its reader of the command line and its run (TDD 7.3). -->
+    <ProjectReference Include="..\..\cli\multifariousInstaller.Cli.csproj" />
   </ItemGroup>
 
   <ItemGroup>

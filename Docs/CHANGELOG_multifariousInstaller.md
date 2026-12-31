@@ -5,6 +5,13 @@
 - The application opens with its top bar, menu (About, Exit) and status bar, in light, dark and high-contrast themes,
   with zoom.  Scripts can't be opened or compiled yet.
 - The application has an icon of its own: a cube of blocks in a roundel with a ribbon round it.
+- `mic.exe` compiles a script from the command line, for build and release tools that call Inno Setup's compiler
+  today: `mic script.iss`.  `/D<name>[=<value>]` defines a name before the script is read, `/O<folder>` and
+  `/F<name>` take the place of the script's output folder and file name, `/Q` prints errors only, `/Qp` errors and
+  progress, and `/?` the switches, each in the forms Inno Setup's help gives.  Any other switch of Inno Setup's
+  compiler is refused by name.  Every error is printed as `file(line): message`.  Exit code 0 for an installer, 1 for
+  a command line that can't be used, 2 for a script that doesn't compile.  It needs no .NET where it runs; the setup
+  engine and the message files go beside it.
 - A script's `[Code]` is run, in setup and in the uninstaller: the Pascal the projects' scripts use, with the events
   `InitializeSetup`, `DeinitializeSetup`, `CurPageChanged`, `CurStepChanged`, `InitializeUninstall` and
   `CurUninstallStepChanged`, `Check:` functions on `[Run]` entries, functions imported from Windows' own libraries,
