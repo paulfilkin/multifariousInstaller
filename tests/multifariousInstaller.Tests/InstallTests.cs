@@ -894,14 +894,15 @@ public class InstallTests
     }
 
     [Fact]
-    public void ASilentInstallation_LeavesOutWhatIsMarkedForIt()
+    public void ASilentInstallation_LeavesOutWhatIsMarkedForIt_AndRunsTheRest()
     {
         using var test = TestInstallation.Sample();
 
         var result = test.Install(test.Request() with { Silent = true });
 
-        Assert.Equal(2, test.Started.Count);
-        Assert.Equal("Run Readme.txt", Assert.Single(result.AfterInstall).Description);
+        // It has no last page: the program offered there is run, unless it is marked skipifsilent.
+        Assert.Equal(["Run SampleNotes.txt", "Run Setup.txt", "Run Readme.txt"], test.Started.Select(program => program.Description));
+        Assert.Empty(result.AfterInstall);
     }
 
     [Fact]
@@ -923,8 +924,8 @@ public class InstallTests
         using var files = TestInstaller.Empty();
 
         // A program of Windows' own that does nothing when it is given nothing.
-        Assert.True(Installer.Start(new ProgramToRun(Path.Combine(Environment.SystemDirectory, "doskey.exe"), "", NoWait: false)));
-        Assert.False(Installer.Start(new ProgramToRun(files.Path("None.exe"), "", NoWait: false)));
+        Assert.Equal(new ProgramStart(true, 0), Installer.Start(new ProgramToRun(Path.Combine(Environment.SystemDirectory, "doskey.exe"), "", NoWait: false)));
+        Assert.False(Installer.Start(new ProgramToRun(files.Path("None.exe"), "", NoWait: false)).Started);
     }
 
     // For everyone, and where things go

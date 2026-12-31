@@ -28,17 +28,28 @@ public sealed record InstallRequest(InstallerPackage Package, IInstallPlaces Pla
     /// <summary>The switches on setup's command line that are the script's, for <c>{param:Name|default}</c>.</summary>
     public IReadOnlyDictionary<string, string>? Parameters { get; init; }
 
-    /// <summary>A silent installation, which leaves out the <c>[Run]</c> entries marked <c>skipifsilent</c>.</summary>
+    /// <summary>A silent installation (TDD 6.2).  It leaves out the <c>[Run]</c> entries marked
+    /// <c>skipifsilent</c>, and runs the <c>postinstall</c> ones that are left, since it has no last page to offer
+    /// them on.</summary>
     public bool Silent { get; init; }
 
     /// <summary>How long to wait before trying again to replace a file that is in use.  Inno Setup's help gives one
     /// second, four times.</summary>
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>Starts a <c>[Run]</c> program and, unless it is <c>nowait</c>, waits for it.  False when the
-    /// program could not be started.  Left out, <see cref="Installer.Start"/>.</summary>
-    public Func<ProgramToRun, bool> Start { get; init; } = Installer.Start;
+    /// <summary>Starts a <c>[Run]</c> program and, unless it is <c>nowait</c>, waits for it.  Left out,
+    /// <see cref="Installer.Start"/>.</summary>
+    public Func<ProgramToRun, ProgramStart> Start { get; init; } = Installer.Start;
+
+    /// <summary>Takes a line for the log (TDD 6.5): what was written, what was left out and why.  The lines are
+    /// English, whatever setup's language.  Called on the thread the installation runs on.</summary>
+    public Action<string>? Log { get; init; }
 }
+
+/// <summary>How starting a <c>[Run]</c> program went.</summary>
+/// <param name="Started">False when the program could not be started.</param>
+/// <param name="ExitCode">The exit code of a program that was waited for; null for one that was not.</param>
+public readonly record struct ProgramStart(bool Started, int? ExitCode = null);
 
 /// <summary>How far an installation has got: how many of the files' bytes are written, of how many.</summary>
 public readonly record struct InstallProgress(long Done, long Total)

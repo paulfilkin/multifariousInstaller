@@ -52,7 +52,8 @@ internal sealed unsafe class UninstallWindow : IWindowProcedure
     /// Shows the window, removes the installation, and stays until that is done.  The uninstaller's own files and
     /// the installation folder are left for the last step (<see cref="Uninstaller.Finish"/>).
     /// </summary>
-    public UninstallResult Run(IInstallPlaces places)
+    /// <param name="log">Takes a line for the log (TDD 6.5).</param>
+    public UninstallResult Run(IInstallPlaces places, Action<string>? log = null)
     {
         Win32.ShowWindow(Window, Win32.SwShow);
         Win32.SetForegroundWindow(Window);
@@ -61,7 +62,7 @@ internal sealed unsafe class UninstallWindow : IWindowProcedure
         {
             try
             {
-                result = Uninstaller.Run(record, places, Report);
+                result = Uninstaller.Run(record, places, Report, log);
             }
             catch (Exception)
             {

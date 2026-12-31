@@ -5,10 +5,22 @@
 - The application opens with its top bar, menu (About, Exit) and status bar, in light, dark and high-contrast themes,
   with zoom.  Scripts can't be opened or compiled yet.
 - The application has an icon of its own: a cube of blocks in a roundel with a ribbon round it.
+- An installer installs silently.  `/SILENT` shows the progress window alone and `/VERYSILENT` no window; with
+  `/SUPPRESSMSGBOXES` no message box is shown and each question takes a fixed answer.  `/DIR`, `/GROUP`, `/NOICONS`,
+  `/TASKS` and `/MERGETASKS` choose the folder, the Start menu folder and the tasks, over the earlier installation's
+  or the script's, in the wizard too.  `/NOCANCEL` stops an installation from being cancelled once it has begun.
+  `/HELP` lists the switches.  The other switches Inno Setup has are accepted.  A `[Run]` entry marked `skipifsilent`
+  is left out, and a `postinstall` entry without it is run.  A folder that can't be used ends setup with exit code 1,
+  and a file that can't be written, with no message boxes, undoes the installation and ends with exit code 5.
+- `AppMutex`: while the program is running, setup asks for it to be closed, and Cancel, or a silent installation with
+  `/SUPPRESSMSGBOXES`, ends with exit code 1 and nothing changed.
+- `/LOG` writes a log of what setup or the uninstaller did, in English: `Setup Log` or `Uninstall Log` with the day
+  and a number in the temporary folder, or `/LOG="file"`.  A silent installation that fails without `/LOG` leaves one
+  in the temporary folder all the same.  A log that can't be made ends setup or the uninstaller with exit code 1.
 - An installation can be uninstalled.  `unins000.exe` asks first, removes what the installation made (files,
   shortcuts, registry entries by their `uninsdelete` flags, `[UninstallDelete]`, the uninstall entry, the folders
   that are empty), and then itself and the installation folder, in the installation's language.  `/SILENT` asks
-  nothing, `/VERYSILENT` shows nothing, and `/SUPPRESSMSGBOXES`, `/NORESTART` and `/LOG` are accepted.  Exit code 0
+  nothing, `/VERYSILENT` shows nothing, and `/SUPPRESSMSGBOXES` and `/NORESTART` are accepted.  Exit code 0
   when uninstalled, 2 when the answer was No, 1 when the installation's record is missing or damaged.  A file that
   can't be deleted is left and the rest still goes.  `[Code]` is not run, and an installation for all users is not
   made yet.

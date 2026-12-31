@@ -8,7 +8,7 @@ namespace MultifariousInstaller.Engine;
 /// </summary>
 internal static unsafe partial class Win32
 {
-    public const uint MbOk = 0x0000, MbIconError = 0x0010;
+    public const uint MbOk = 0x0000, MbOkCancel = 0x0001, MbIconError = 0x0010;
     public const uint WsOverlappedWindow = 0x00CF0000, WsChild = 0x40000000, WsTabStop = 0x00010000;
     public const int CwUseDefault = unchecked((int)0x80000000);
 

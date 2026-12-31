@@ -46,8 +46,7 @@ public static class Installer
     /// <summary>
     /// Starts a <c>[Run]</c> program in its own folder and, unless it is <c>nowait</c>, waits for it to end.
     /// </summary>
-    /// <returns>False when the program could not be started.</returns>
-    public static bool Start(ProgramToRun program)
+    public static ProgramStart Start(ProgramToRun program)
     {
         try
         {
@@ -57,14 +56,15 @@ public static class Installer
                 WorkingDirectory = Path.GetDirectoryName(program.Filename) ?? "",
             };
             using var process = Process.Start(start);
-            if (process is null) return false;
+            if (process is null) return new ProgramStart(false);
+            if (program.NoWait) return new ProgramStart(true);
 
-            if (!program.NoWait) process.WaitForExit();
-            return true;
+            process.WaitForExit();
+            return new ProgramStart(true, process.ExitCode);
         }
         catch (Exception error) when (error is Win32Exception or InvalidOperationException or IOException)
         {
-            return false;
+            return new ProgramStart(false);
         }
     }
 
@@ -113,6 +113,10 @@ public static class Installer
 
         public InstallResult Run()
         {
+            Log($"Installing into {appFolder}");
+            Log(request.NoIcons && script.Flag("AllowNoIcons", whenNotSet: false) ? "No Start menu folder" : $"Start menu folder: {request.GroupName}");
+            Log(request.Tasks.Count > 0 ? "Tasks: " + string.Join(", ", request.Tasks) : "Tasks: none");
+
             try
             {
                 DeleteFirst();
@@ -139,16 +143,28 @@ public static class Installer
 
             // The uninstaller and its record are saved: from here nothing is undone.
             var left = undo.Keep();
-            var after = Programs();
-            if (script.Flag("ChangesAssociations", whenNotSet: false)) request.Places.AssociationsChanged();
+            foreach (var path in left) Log($"Could not remove the copy of a replaced file: {path}");
 
+            var after = Programs();
+            if (script.Flag("ChangesAssociations", whenNotSet: false))
+            {
+                request.Places.AssociationsChanged();
+                Log("Told Windows that file associations changed");
+            }
+
+            Log("Installed");
             return new InstallResult(InstallOutcome.Installed) { AfterInstall = after, LeftBehind = left };
         }
 
         private InstallResult Undone(InstallOutcome outcome, string? error)
         {
+            Log(outcome == InstallOutcome.Cancelled ? "Cancelled" : "Failed: " + OneLine(error ?? ""));
+            Log("Undoing what was done");
             events.Status(Text("StatusRollback"));
-            return new InstallResult(outcome) { Error = error, NotUndone = undo.Back() };
+
+            var notUndone = undo.Back();
+            foreach (var each in notUndone) Log($"Could not put back: {each}");
+            return new InstallResult(outcome) { Error = error, NotUndone = notUndone };
         }
 
         // [InstallDelete]
@@ -166,10 +182,18 @@ public static class Installer
 
                 if (entry.Type == DeleteType.DirIfEmpty)
                 {
-                    Try(() =>
+                    if (!Directory.Exists(name)) continue;
+
+                    var removed = false;
+                    var tried = Try(() =>
                     {
-                        if (Directory.Exists(name) && !Directory.EnumerateFileSystemEntries(name).Any()) undo.DeleteEmptyFolder(name);
+                        if (Directory.EnumerateFileSystemEntries(name).Any()) return;
+                        undo.DeleteEmptyFolder(name);
+                        removed = true;
                     });
+                    Log(removed ? $"Removed the empty folder {name} ([InstallDelete])" : tried
+                        ? $"Left the folder {name}: it is not empty ([InstallDelete])"
+                        : $"Could not remove the folder {name}; left where it is ([InstallDelete])");
                     continue;
                 }
 
@@ -178,21 +202,26 @@ public static class Installer
                 var pattern = Path.GetFileName(name);
                 if (folder is null || pattern.Length == 0 || !Directory.Exists(folder)) continue;
 
-                foreach (var file in Directory.GetFiles(folder, pattern)) Try(() => undo.DeleteFile(file));
+                foreach (var file in Directory.GetFiles(folder, pattern))
+                    Log(Try(() => undo.DeleteFile(file)) ? $"Deleted {file} ([InstallDelete])" : $"Could not delete {file}; left where it is ([InstallDelete])");
                 if (entry.Type != DeleteType.FilesAndOrDirs) continue;
-                foreach (var found in Directory.GetDirectories(folder, pattern)) Try(() => undo.DeleteFolder(found));
+                foreach (var found in Directory.GetDirectories(folder, pattern))
+                    Log(Try(() => undo.DeleteFolder(found)) ? $"Deleted the folder {found} ([InstallDelete])" : $"Could not delete the folder {found}; left where it is ([InstallDelete])");
             }
         }
 
-        private static void Try(Action action)
+        /// <returns>False when it could not be done, and so was left.</returns>
+        private static bool Try(Action action)
         {
             try
             {
                 action();
+                return true;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 // Left where it is.
+                return false;
             }
         }
 
@@ -309,18 +338,22 @@ public static class Installer
                     {
                         File.Move(written, path);
                         undo.Created(path);
+                        Log($"Wrote {path}");
                         return true;
                     }
 
                     // Without ignoreversion a file that is there stays unless the new one is a later version.
                     if (!entry.Flags.HasFlag(FileFlags.IgnoreVersion) && !FileVersion.Replaces(FileVersion.Of(written), FileVersion.Of(path)))
+                    {
+                        Log($"Left {path} as it is: the file there is not an earlier version");
                         return true;
+                    }
 
                     // A read-only file is replaced only on the person's answer.  It is set aside as it is, mark and
                     // all, so undoing puts it back as it was.
                     if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
                     {
-                        switch (events.Ask(new FileProblem(FileProblemKind.ReadOnly, path, Text("ExistingFileReadOnly2"))))
+                        switch (Ask(new FileProblem(FileProblemKind.ReadOnly, path, Text("ExistingFileReadOnly2"))))
                         {
                             case FileAnswer.Cancel: throw new OperationCanceledException();
                             case FileAnswer.Skip: return false;
@@ -328,6 +361,7 @@ public static class Installer
                     }
 
                     undo.Replace(written, path);
+                    Log($"Replaced {path}");
                     return true;
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -341,13 +375,30 @@ public static class Installer
 
                     tries = 0;
                     var message = Problem(File.Exists(path) ? "ErrorReplacingExistingFile" : "ErrorRenamingTemp", path, error);
-                    switch (events.Ask(new FileProblem(FileProblemKind.NotWritten, path, message)))
+                    switch (Ask(new FileProblem(FileProblemKind.NotWritten, path, message)))
                     {
                         case FileAnswer.Cancel: throw new OperationCanceledException();
                         case FileAnswer.Skip: return false;
                     }
                 }
             }
+        }
+
+        /// <summary>Asks about a file that could not be written, and notes the question and the answer in the log.</summary>
+        private FileAnswer Ask(FileProblem problem)
+        {
+            Log(problem.Kind == FileProblemKind.ReadOnly
+                ? $"The file there is marked read-only: {problem.Path}"
+                : $"Could not write {problem.Path}: {OneLine(problem.Message)}");
+
+            var answer = events.Ask(problem);
+            Log(answer switch
+            {
+                FileAnswer.TryAgain => "Answered: try again",
+                FileAnswer.Skip => $"Answered: leave the file out. {problem.Path} is not installed",
+                _ => "Answered: stop the installation",
+            });
+            return answer;
         }
 
         /// <summary>The folder a <c>[Files]</c> entry installs into.  It is removed with the installation if nothing
@@ -365,7 +416,9 @@ public static class Installer
         {
             try
             {
+                var there = Directory.Exists(path);
                 undo.CreateFolder(path);
+                if (!there) Log($"Made the folder {path}");
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -386,8 +439,17 @@ public static class Installer
             foreach (var entry in script.Icons)
             {
                 cancellation.ThrowIfCancellationRequested();
-                if (!Applies(entry.Tasks)) continue;
-                if (noGroup && entry.Tasks is null && entry.Name.TrimStart().StartsWith(@"{group}\", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Applies(entry.Tasks))
+                {
+                    Log($"Left out the shortcut {entry.Name}: its tasks are not ticked");
+                    continue;
+                }
+
+                if (noGroup && entry.Tasks is null && entry.Name.TrimStart().StartsWith(@"{group}\", StringComparison.OrdinalIgnoreCase))
+                {
+                    Log($"Left out the shortcut {entry.Name}: no Start menu folder is made");
+                    continue;
+                }
 
                 // A shortcut to an address is an internet shortcut, which is a different kind of file.
                 var target = constants.Expand(entry.Filename);
@@ -442,6 +504,7 @@ public static class Installer
                     Try(() => File.Delete(written));
                 }
 
+                Log($"Made the shortcut {path}");
                 items.Add(new RecordItem(RecordKind.File, path));
             }
         }
@@ -464,7 +527,11 @@ public static class Installer
             foreach (var entry in script.Registry)
             {
                 cancellation.ThrowIfCancellationRequested();
-                if (!Applies(entry.Tasks)) continue;
+                if (!Applies(entry.Tasks))
+                {
+                    Log($@"Left out the registry entry {RootName(entry.Root)}\{entry.Subkey}: its tasks are not ticked");
+                    continue;
+                }
 
                 var root = request.Places.Root(entry.Root);
                 var subkey = constants.Expand(entry.Subkey).Trim('\\');
@@ -475,7 +542,14 @@ public static class Installer
                     // Type none makes the key and no value.
                     using var key = undo.CreateKey(root, subkey);
                     if (entry.ValueType == RegistryValueType.String)
+                    {
                         undo.SetValue(root, subkey, key, name, Expanded(entry.ValueData), RegistryValueKind.String);
+                        Log($@"Set the registry value {RootName(entry.Root)}\{subkey} [{(name.Length > 0 ? name : "(default)")}]");
+                    }
+                    else
+                    {
+                        Log($@"Made the registry key {RootName(entry.Root)}\{subkey}");
+                    }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
                 {
@@ -521,6 +595,7 @@ public static class Installer
             // what installers made here have put in it.  Undoing puts both back.
             if (UninstallEntry.IsInnoSetups(appFolder))
             {
+                Log("Taking over the installation Inno Setup made");
                 foreach (var name in UninstallEntry.InnoSetupFiles)
                 {
                     var path = Path.Combine(appFolder, name);
@@ -538,6 +613,7 @@ public static class Installer
                 using var output = new FileStream(written, FileMode.Create, FileAccess.Write, FileShare.None);
                 if (!PeImage.CopyImage(setup, output)) throw new InstallException(Text("SetupFileCorrupt"));
             });
+            Log($"Saved the uninstaller {Path.Combine(appFolder, UninstallerName)}");
 
             // An upgrade adds to the record that is there, so what an earlier version installed is still removed.
             // The uninstaller has no installer's data, so the record has its texts, in this installation's language.
@@ -554,6 +630,7 @@ public static class Installer
                 Items = items,
             }.After(UninstallRecord.Read(recordPath));
             SaveFile(recordPath, record.Write);
+            Log($"Saved the installation's record {recordPath}");
 
             var rootName = UninstallEntry.Root(request.Places);
             var root = request.Places.Root(rootName);
@@ -571,6 +648,8 @@ public static class Installer
             {
                 throw new InstallException(Text("ErrorRegWriteKey", RootName(rootName), subkey) + "\r\n\r\n" + Native.ErrorText(error));
             }
+
+            Log($@"Wrote the uninstall entry {RootName(rootName)}\{subkey}");
         }
 
         /// <summary>Writes a file of setup's own beside where it goes, then puts it in its place.</summary>
@@ -604,7 +683,9 @@ public static class Installer
 
         /// <summary>
         /// Runs the <c>[Run]</c> entries that aren't <c>postinstall</c>, and gives the ones that are, for the last
-        /// page.  A program that can't be started is reported and the rest still run.
+        /// page.  A silent installation has no last page: it leaves out the entries marked <c>skipifsilent</c> and
+        /// runs the <c>postinstall</c> ones that are left, as an installer Inno Setup made does (checked 31 December
+        /// 2026).  A program that can't be started is reported and the rest still run.
         /// </summary>
         private List<ProgramToRun> Programs()
         {
@@ -613,7 +694,11 @@ public static class Installer
 
             foreach (var entry in script.Run)
             {
-                if (request.Silent && entry.Flags.HasFlag(RunFlags.SkipIfSilent)) continue;
+                if (request.Silent && entry.Flags.HasFlag(RunFlags.SkipIfSilent))
+                {
+                    Log($"Left out {entry.Filename}: skipifsilent, in a silent installation ([Run])");
+                    continue;
+                }
 
                 string filename;
                 try
@@ -622,6 +707,7 @@ public static class Installer
                 }
                 catch (InvalidOperationException error)
                 {
+                    Log($"Could not work out {entry.Filename}: {OneLine(error.Message)} ([Run])");
                     events.Notice(error.Message);
                     continue;
                 }
@@ -629,15 +715,21 @@ public static class Installer
                 var description = entry.Description is { Length: > 0 } given ? Expanded(given) : Text("RunEntryExec", Path.GetFileName(filename));
                 var program = new ProgramToRun(filename, description, entry.Flags.HasFlag(RunFlags.NoWait));
 
-                if (entry.Flags.HasFlag(RunFlags.PostInstall))
+                if (entry.Flags.HasFlag(RunFlags.PostInstall) && !request.Silent)
                 {
+                    Log($"Kept for the last page: {filename} ([Run], postinstall)");
                     after.Add(program);
                     continue;
                 }
 
                 if (!announced) events.Status(Text("StatusRunProgram"));
                 announced = true;
-                if (!request.Start(program)) events.Notice(Text("ErrorExecutingProgram", filename));
+
+                var start = request.Start(program);
+                Log(!start.Started ? $"Could not start {filename} ([Run])"
+                    : start.ExitCode is { } code ? string.Create(CultureInfo.InvariantCulture, $"Ran {filename}: exit code {code} ([Run])")
+                    : $"Started {filename}, not waited for ([Run])");
+                if (!start.Started) events.Notice(Text("ErrorExecutingProgram", filename));
             }
 
             return after;
@@ -658,5 +750,11 @@ public static class Installer
         /// <summary>A message about a file, then the file, then what Windows reports.</summary>
         private string Problem(string id, string path, Exception error) =>
             string.Create(CultureInfo.InvariantCulture, $"{Text(id)}\r\n{path}\r\n\r\n{Native.ErrorText(error)}");
+
+        /// <summary>A line for the log (TDD 6.5), when one is kept.</summary>
+        private void Log(string text) => request.Log?.Invoke(text);
+
+        /// <summary>A text of several lines as one, for the log.</summary>
+        private static string OneLine(string text) => SetupLog.OneLine(text);
     }
 }

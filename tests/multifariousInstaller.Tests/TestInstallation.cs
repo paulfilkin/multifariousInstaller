@@ -241,7 +241,7 @@ internal sealed class TestInstallation : IDisposable
         Start = program =>
         {
             Started.Add(program);
-            return Starts(program);
+            return Starts(program) ? new ProgramStart(true, program.NoWait ? null : 0) : new ProgramStart(false);
         },
     };
 

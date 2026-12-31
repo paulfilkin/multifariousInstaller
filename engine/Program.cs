@@ -10,9 +10,10 @@ namespace MultifariousInstaller.Engine;
 /// The setup engine's start (TDD 5).  The compiler makes an installer by adding the installer's data to the end of a
 /// copy of this program.  At every start the program looks for that data in its own file and checks all of it
 /// (TDD 7.2).  With good data it chooses setup's language, asking where the script calls for it, and shows the
-/// wizard (TDD 5.1), which installs.  With no data, with data that is damaged, or with an installer it can't install
-/// from yet, it reports why and ends with Setup's exit code for failing to start (TDD 6.4).  With no data and an
-/// installation's record beside it, it is that installation's uninstaller (TDD 5.3).
+/// wizard (TDD 5.1), which installs; with <c>/SILENT</c> or <c>/VERYSILENT</c> it installs with no wizard (TDD 6.2).
+/// With no data, with data that is damaged, or with an installer it can't install from yet, it reports why and ends
+/// with Setup's exit code for failing to start (TDD 6.4).  With no data and an installation's record beside it, it
+/// is that installation's uninstaller (TDD 5.3).
 /// </summary>
 internal static class Program
 {
@@ -27,7 +28,8 @@ internal static class Program
 
             // With no installer's data, beside an installation's record, it is that installation's uninstaller.
             if (state == PackageState.None && UninstallProgram.Find(line) is { } uninstaller) return UninstallProgram.Run(uninstaller, line, args);
-            if (state != PackageState.Good || package is null) return Stop(state == PackageState.Damaged ? EngineTexts.Damaged : EngineTexts.NoInstaller);
+            if (line.Help) return Help(line);
+            if (state != PackageState.Good || package is null) return Stop(line, state == PackageState.Damaged ? EngineTexts.Damaged : EngineTexts.NoInstaller);
 
             var program = Environment.ProcessPath!;
             if (line.CheckPages is not null) return PagePictures.Run(package, line, program);
@@ -36,12 +38,42 @@ internal static class Program
         }
     }
 
-    /// <summary>Setup itself: what stops it before anything is shown, the language, then the wizard.</summary>
+    /// <summary>Setup itself, with its log round it (TDD 6.5): the log's first lines, the installation, the exit
+    /// code.  A log that can't be made ends setup before anything else, as it does an installer Inno Setup made.</summary>
     private static int Setup(InstallerPackage package, SetupCommandLine line, string program)
     {
+        var temporary = Path.GetTempPath();
+        SetupLog log;
+        try
+        {
+            log = SetupStart.OpenLog(line, temporary, SetupLog.Setup);
+        }
+        catch (IOException error)
+        {
+            // The file and Windows' own words for what went wrong: setup has no text of its own for this.
+            return Stop(line, (line.LogFile ?? temporary) + "\r\n\r\n" + error.Message);
+        }
+
+        using (log)
+        {
+            SetupStart.Begin(log, SetupLog.Setup, program, line);
+            return SetupStart.End(log, line, Install(package, line, program, log), temporary);
+        }
+    }
+
+    /// <summary>What stops setup before anything is shown, the language, a running copy of the program, then the
+    /// wizard or a silent installation.</summary>
+    private static int Install(InstallerPackage package, SetupCommandLine line, string program, SetupLog log)
+    {
         var script = package.Script;
-        if (SetupStart.Refusal(script) is var refusal and not InstallRefusal.None) return Stop(Application(package) + "\r\n\r\n" + EngineTexts.Refusal(refusal));
-        if (!Windows.Register()) return Stop(EngineTexts.CannotStart);
+        if (SetupStart.Refusal(script) is var refusal and not InstallRefusal.None)
+        {
+            log.Line($"Setup won't install from this installer: {refusal}");
+            return Stop(line, Application(package) + "\r\n\r\n" + EngineTexts.Refusal(refusal));
+        }
+
+        // A very silent installation makes no window.
+        if (!line.VerySilent && !Windows.Register()) return Stop(line, EngineTexts.CannotStart);
 
         // What earlier uninstallers left in the temporary folder: a program can't delete its own file (TDD 5.3).
         Uninstaller.ClearCopies(Path.GetTempPath());
@@ -52,25 +84,50 @@ internal static class Program
         var appId = UninstallEntry.AppId(script, new SetupConstants(places, package.Languages[0], line.Parameters));
         var previous = UninstallEntry.Read(places, appId);
 
+        // A silent installation asks nothing: it takes the language the dialog would have started on.
         var choice = SetupLanguage.Choose(script, package.Languages, line.Language, previous?.Language, Win32.GetUserDefaultUILanguage());
         var language = choice.Language;
-        if (choice.Ask)
+        if (choice.Ask && !line.Silent)
         {
             var dialog = new LanguageDialog(choice.DialogLanguage, package.Languages, choice.Language);
             var chosen = dialog.Ask();
             dialog.Close();
-            if (chosen is null) return SetupExit.CancelledBefore;
+            if (chosen is null)
+            {
+                log.Line("Cancelled in the language dialog");
+                return SetupExit.CancelledBefore;
+            }
 
             language = chosen;
         }
 
-        return new WizardWindow(package, places, language, previous, line.Parameters, program).Run();
+        log.Line($"Language: {language.Name}");
+
+        // A running copy of the program (TDD 6.3).
+        var texts = new WizardTexts(script, language, new SetupConstants(places, language, line.Parameters));
+        Func<string, string, bool>? ask = line.SuppressMessageBoxes
+            ? null
+            : (text, caption) => Win32.MessageBox(0, text, caption, Win32.MbOkCancel | Win32.MbIconError | Win32.MbSetForeground | SilentUi.Reading(language)) == Win32.IdOk;
+        if (!SetupStart.NoCopyRuns(script, texts, ask, log)) return SetupExit.NotStarted;
+
+        return line.Silent
+            ? SilentSetup.Run(new SilentInstallation(package, places, language, previous, line, program),
+                new SilentUi(package, places, language, previous, line, program, log), log)
+            : new WizardWindow(package, places, language, previous, line, program, log).Run();
     }
 
-    /// <summary>Reports why setup isn't starting, and gives its exit code for that (TDD 6.4).</summary>
-    private static int Stop(string text)
+    /// <summary><c>/HELP</c> and <c>/?</c>: setup's switches, in English, and exit code 0 (TDD 6.1).</summary>
+    private static int Help(SetupCommandLine line)
     {
-        Win32.MessageBox(0, text, EngineTexts.Title, Win32.MbOk | Win32.MbIconError);
+        if (!line.SuppressMessageBoxes) Win32.MessageBox(0, EngineTexts.Help, EngineTexts.Title, Win32.MbOk | Win32.MbIconInformation);
+        return SetupExit.Installed;
+    }
+
+    /// <summary>Reports why setup isn't starting, unless message boxes are not shown, and gives its exit code for
+    /// that (TDD 6.4).</summary>
+    private static int Stop(SetupCommandLine line, string text)
+    {
+        if (!line.SuppressMessageBoxes) Win32.MessageBox(0, text, EngineTexts.Title, Win32.MbOk | Win32.MbIconError);
         return SetupExit.NotStarted;
     }
 
