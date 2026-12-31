@@ -11,9 +11,9 @@ namespace MultifariousInstaller.Engine.Ui;
 /// <c>/CHECKPAGES="folder"</c> (TDD 9.2): every page the wizard has, made from the installer's own script and
 /// languages, with a picture of each saved in the folder and <c>pages.txt</c> beside them listing each page's
 /// controls in the order Tab takes, with the name a screen reader is given.  Nothing is installed, and the pages are
-/// as a first installation shows them, whatever is on the computer.  <c>/LANG</c> chooses the language and
-/// <c>/CHECKSCALE</c> the scale.  Given to an uninstaller, it saves a picture of the uninstaller's window, in the
-/// language of its record.
+/// as a first installation shows them, whatever is on the computer.  The last picture is the window of a
+/// <c>/SILENT</c> installation.  <c>/LANG</c> chooses the language and <c>/CHECKSCALE</c> the scale.  Given to an
+/// uninstaller, it saves a picture of the uninstaller's window, in the language of its record.
 /// </summary>
 internal static class PagePictures
 {
@@ -38,7 +38,7 @@ internal static class PagePictures
                 dialog.Close();
             }
 
-            var wizard = new WizardWindow(package, places, choice.Language, previous: null, line.Parameters, program, WizardPages.All, line.CheckScale);
+            var wizard = new WizardWindow(package, places, choice.Language, previous: null, line, program, log: null, WizardPages.All, line.CheckScale);
             foreach (var page in WizardPages.All)
             {
                 wizard.Preview(page);
@@ -46,6 +46,13 @@ internal static class PagePictures
             }
 
             Win32.DestroyWindow(wizard.Window);
+
+            // A /SILENT installation's window: the Installing page alone (TDD 6.2).
+            var silent = new WizardWindow(package, places, choice.Language, previous: null, line, program, log: null, [WizardPage.Installing], line.CheckScale);
+            silent.Preview(WizardPage.Installing);
+            pictures.Take(silent.Window, "silent");
+            Win32.DestroyWindow(silent.Window);
+
             return pictures.Finish(choice.Language);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

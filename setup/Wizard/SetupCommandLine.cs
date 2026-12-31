@@ -3,10 +3,10 @@ using System.Globalization;
 namespace MultifariousInstaller.Setup.Wizard;
 
 /// <summary>
-/// Setup's command line (TDD 6.1), as far as it is read yet: the language, the switches for checking (TDD 9.2), and
-/// every <c>/Name=value</c> for the script's <c>{param:Name|default}</c>.  The uninstaller's is read here too
-/// (TDD 6.7).  Switches start with <c>/</c> and their names are not case-sensitive.  A switch that isn't known is
-/// not an error.
+/// Setup's command line (TDD 6.1): Inno Setup's switches, the switches for checking (TDD 9.2), and every
+/// <c>/Name=value</c> for the script's <c>{param:Name|default}</c>.  The uninstaller's is read here too (TDD 6.7).
+/// Switches start with <c>/</c> and their names are not case-sensitive.  A switch that isn't known is not an error,
+/// and neither is a value that can't be used: it is passed over, as an installer Inno Setup made passes it over.
 /// </summary>
 public sealed record SetupCommandLine
 {
@@ -18,16 +18,82 @@ public sealed record SetupCommandLine
     /// the uninstaller and its folder.</summary>
     public const string StartedBySwitch = "STARTEDBY";
 
-    /// <summary><c>/SILENT</c> or <c>/VERYSILENT</c>.  The uninstaller asks nothing first and reports nothing at
-    /// the end.  Setup doesn't act on it yet (TDD 6).</summary>
+    /// <summary>The switches Inno Setup's help lists that are accepted and do nothing: the scripts have nothing for
+    /// them to act on (TDD 6.1).</summary>
+    public static readonly IReadOnlyList<string> Ignored =
+        ["LOADINF", "SAVEINF", "TYPE", "COMPONENTS", "PASSWORD", "NOSTYLE", "REDIRECTIONGUARD", "NOREDIRECTIONGUARD"];
+
+    /// <summary>The command line as it was given, for the log's first lines.</summary>
+    public IReadOnlyList<string> Arguments { get; init; } = [];
+
+    /// <summary><c>/HELP</c> or <c>/?</c>: setup lists its switches and ends.</summary>
+    public bool Help { get; init; }
+
+    /// <summary><c>/SILENT</c> or <c>/VERYSILENT</c>.  Setup shows no wizard and asks nothing it can decide; the
+    /// uninstaller asks nothing first and reports nothing at the end.</summary>
     public bool Silent { get; init; }
 
-    /// <summary><c>/VERYSILENT</c>: the uninstaller shows no window either.</summary>
+    /// <summary><c>/VERYSILENT</c>: no window either.</summary>
     public bool VerySilent { get; init; }
 
     /// <summary><c>/SUPPRESSMSGBOXES</c>: with one of the silent switches, no message box at all, not even for
-    /// what stops the uninstaller.  Alone it does nothing, as Inno Setup's help has it.</summary>
+    /// what stops setup or the uninstaller.  Alone it does nothing, as Inno Setup's help has it.</summary>
     public bool SuppressMessageBoxes { get; init; }
+
+    /// <summary><c>/NORESTART</c>.  Nothing restarts Windows yet, so nothing acts on it.</summary>
+    public bool NoRestart { get; init; }
+
+    /// <summary><c>/RESTARTEXITCODE=number</c>: the exit code when the installation succeeded and Windows needs a
+    /// restart.  Nothing restarts Windows yet, so nothing acts on it.</summary>
+    public int? RestartExitCode { get; init; }
+
+    /// <summary><c>/NOCANCEL</c>: an installation can't be cancelled once it has begun.</summary>
+    public bool NoCancel { get; init; }
+
+    /// <summary><c>/SP-</c>.  There is no opening question to turn off.</summary>
+    public bool NoStartupPrompt { get; init; }
+
+    /// <summary><c>/DIR="path"</c>: the installation folder, as written.  It can start with <c>expand:</c>.</summary>
+    public string? Dir { get; init; }
+
+    /// <summary><c>/GROUP="name"</c>: the Start menu folder's name, as written.  It can start with <c>expand:</c>.</summary>
+    public string? Group { get; init; }
+
+    /// <summary><c>/NOICONS</c>: no Start menu folder, where the script allows that.</summary>
+    public bool NoIcons { get; init; }
+
+    /// <summary><c>/TASKS="a,b"</c>: the tasks to tick, and no others.  Null without the switch; empty for
+    /// <c>/TASKS=""</c>, which ticks none.  A name can have <c>!</c> or <c>*</c> before it.</summary>
+    public IReadOnlyList<string>? Tasks { get; init; }
+
+    /// <summary><c>/MERGETASKS="a,!b"</c>: the tasks to tick, and after <c>!</c> to untick, among those that would
+    /// be ticked without it.  Null without the switch.</summary>
+    public IReadOnlyList<string>? MergeTasks { get; init; }
+
+    /// <summary><c>/LOG</c> or <c>/LOG="file"</c>: write a log.</summary>
+    public bool Log { get; init; }
+
+    /// <summary><c>/LOG="file"</c>: the file to write the log to; null for one in the temporary folder.</summary>
+    public string? LogFile { get; init; }
+
+    /// <summary><c>/CLOSEAPPLICATIONS</c> (true) or <c>/NOCLOSEAPPLICATIONS</c> (false); null with neither.
+    /// Nothing closes programs yet (TDD 6.3).</summary>
+    public bool? CloseApplications { get; init; }
+
+    /// <summary><c>/FORCECLOSEAPPLICATIONS</c> (true) or <c>/NOFORCECLOSEAPPLICATIONS</c> (false); null with neither.</summary>
+    public bool? ForceCloseApplications { get; init; }
+
+    /// <summary><c>/LOGCLOSEAPPLICATIONS</c>.</summary>
+    public bool LogCloseApplications { get; init; }
+
+    /// <summary><c>/RESTARTAPPLICATIONS</c> (true) or <c>/NORESTARTAPPLICATIONS</c> (false); null with neither.</summary>
+    public bool? RestartApplications { get; init; }
+
+    /// <summary><c>/ALLUSERS</c>.  Setup installs for one person only yet (TDD 5.4).</summary>
+    public bool AllUsers { get; init; }
+
+    /// <summary><c>/CURRENTUSER</c>.</summary>
+    public bool CurrentUser { get; init; }
 
     /// <summary>The uninstaller a copy in the temporary folder is a copy of; null for a program started any other
     /// way.</summary>
@@ -51,9 +117,12 @@ public sealed record SetupCommandLine
     public static SetupCommandLine Parse(IReadOnlyList<string> arguments)
     {
         var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        bool check = false, silent = false, verySilent = false, suppress = false;
-        string? pages = null, language = null;
-        int? scale = null;
+        bool check = false, help = false, silent = false, verySilent = false, suppress = false, noRestart = false, noCancel = false;
+        bool noPrompt = false, noIcons = false, log = false, logClosing = false, allUsers = false, currentUser = false;
+        bool? close = null, forceClose = null, restartApplications = null;
+        string? pages = null, language = null, dir = null, group = null, logFile = null;
+        IReadOnlyList<string>? tasks = null, mergeTasks = null;
+        int? scale = null, restartCode = null;
 
         foreach (var argument in arguments)
         {
@@ -64,22 +133,64 @@ public sealed record SetupCommandLine
             var value = equals < 0 ? null : argument[(equals + 1)..].Trim('"');
             if (value is not null) parameters[name] = value;
 
-            if (Is(name, "CHECK")) check = true;
-            else if (Is(name, "SILENT")) silent = true;
-            else if (Is(name, "VERYSILENT")) silent = verySilent = true;
-            else if (Is(name, "SUPPRESSMSGBOXES")) suppress = true;
-            else if (Is(name, "CHECKPAGES") && value is { Length: > 0 }) pages = value;
-            else if (Is(name, "LANG") && value is { Length: > 0 }) language = value;
-            else if (Is(name, "CHECKSCALE") && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var percent) &&
-                     percent is >= 100 and <= 500) scale = percent;
+            switch (name.ToUpperInvariant())
+            {
+                case "CHECK": check = true; break;
+                case "HELP" or "?": help = true; break;
+                case "SILENT": silent = true; break;
+                case "VERYSILENT": silent = verySilent = true; break;
+                case "SUPPRESSMSGBOXES": suppress = true; break;
+                case "NORESTART": noRestart = true; break;
+                case "NOCANCEL": noCancel = true; break;
+                case "SP-": noPrompt = true; break;
+                case "NOICONS": noIcons = true; break;
+                case "LOGCLOSEAPPLICATIONS": logClosing = true; break;
+                case "ALLUSERS": allUsers = true; break;
+                case "CURRENTUSER": currentUser = true; break;
+                case "CLOSEAPPLICATIONS": close = true; break;
+                case "NOCLOSEAPPLICATIONS": close = false; break;
+                case "FORCECLOSEAPPLICATIONS": forceClose = true; break;
+                case "NOFORCECLOSEAPPLICATIONS": forceClose = false; break;
+                case "RESTARTAPPLICATIONS": restartApplications = true; break;
+                case "NORESTARTAPPLICATIONS": restartApplications = false; break;
+
+                case "LOG":
+                    log = true;
+                    if (value is { Length: > 0 }) logFile = value;
+                    break;
+
+                case "CHECKPAGES" when value is { Length: > 0 }: pages = value; break;
+                case "LANG" when value is { Length: > 0 }: language = value; break;
+                case "DIR" when value is { Length: > 0 }: dir = value; break;
+                case "GROUP" when value is { Length: > 0 }: group = value; break;
+                case "TASKS" when value is not null: tasks = Names(value); break;
+                case "MERGETASKS" when value is not null: mergeTasks = Names(value); break;
+
+                case "RESTARTEXITCODE" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var code):
+                    restartCode = code;
+                    break;
+
+                case "CHECKSCALE" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var percent) &&
+                                       percent is >= 100 and <= 500:
+                    scale = percent;
+                    break;
+            }
         }
 
         return new SetupCommandLine
         {
+            Arguments = [.. arguments],
             Check = check, CheckPages = pages, CheckScale = scale, Language = language, Parameters = parameters,
-            Silent = silent, VerySilent = verySilent, SuppressMessageBoxes = suppress && silent,
+            Help = help, Silent = silent, VerySilent = verySilent, SuppressMessageBoxes = suppress && silent,
+            NoRestart = noRestart, RestartExitCode = restartCode, NoCancel = noCancel, NoStartupPrompt = noPrompt,
+            Dir = dir, Group = group, NoIcons = noIcons, Tasks = tasks, MergeTasks = mergeTasks,
+            Log = log, LogFile = logFile,
+            CloseApplications = close, ForceCloseApplications = forceClose, LogCloseApplications = logClosing,
+            RestartApplications = restartApplications, AllUsers = allUsers, CurrentUser = currentUser,
         };
     }
 
-    private static bool Is(string name, string switchName) => name.Equals(switchName, StringComparison.OrdinalIgnoreCase);
+    /// <summary>The names in a list with commas between them.</summary>
+    private static string[] Names(string value) =>
+        value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }

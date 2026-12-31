@@ -107,7 +107,14 @@ internal static class UninstallProgram
     /// could not remove.</summary>
     private static int Second(UninstallRecord record, SetupCommandLine line)
     {
-        var removed = Remove(record, line);
+        using var log = Log(record, line);
+        if (log is null)
+        {
+            Report(UninstallExit.NotStarted);
+            return UninstallExit.NotStarted;
+        }
+
+        var removed = Remove(record, line, log);
         Report(UninstallExit.Uninstalled);
 
         if (line.Parameters.TryGetValue(SetupCommandLine.StartedBySwitch, out var text) &&
@@ -134,6 +141,10 @@ internal static class UninstallProgram
             last = Uninstaller.Finish(record);
         }
 
+        if (last.LeftBehind.Count == 0) log.Line($"Removed the uninstaller, the installation's record and {record.AppFolder}");
+        foreach (var left in last.LeftBehind) log.Line($"Left behind: {left}");
+        log.Line(string.Create(CultureInfo.InvariantCulture, $"Exit code {UninstallExit.Uninstalled}"));
+
         if (!line.Silent) Closing(record, all: removed.LeftBehind.Count == 0 && last.LeftBehind.Count == 0);
         return UninstallExit.Uninstalled;
     }
@@ -145,18 +156,50 @@ internal static class UninstallProgram
     /// </summary>
     private static int InPlace(UninstallRecord record, SetupCommandLine line)
     {
-        Remove(record, line);
+        using var log = Log(record, line);
+        if (log is null) return UninstallExit.NotStarted;
+
+        log.Line("No copy of the uninstaller could be started, so the uninstaller, the record and the folder stay");
+        Remove(record, line, log);
+        log.Line(string.Create(CultureInfo.InvariantCulture, $"Exit code {UninstallExit.Uninstalled}"));
         if (!line.Silent) Closing(record, all: false);
         return UninstallExit.Uninstalled;
     }
 
+    /// <summary>
+    /// The log <c>/LOG</c> asks for (TDD 6.5), with its first lines written; one that keeps nothing without the
+    /// switch.  Null when its file can't be made, which is reported unless message boxes are not shown: nothing is
+    /// uninstalled then, as from an uninstaller Inno Setup made.
+    /// </summary>
+    private static SetupLog? Log(UninstallRecord record, SetupCommandLine line)
+    {
+        var temporary = Path.GetTempPath();
+        try
+        {
+            var log = SetupStart.OpenLog(line, temporary, SetupLog.Uninstall);
+            SetupStart.Begin(log, SetupLog.Uninstall, line.CopyOf ?? Environment.ProcessPath ?? "", line);
+            return log;
+        }
+        catch (IOException error)
+        {
+            // The file and Windows' own words for what went wrong.
+            if (!line.SuppressMessageBoxes)
+            {
+                Win32.MessageBox(0, (line.LogFile ?? temporary) + "\r\n\r\n" + error.Message, record.Text("UninstallAppFullTitle"),
+                    Win32.MbOk | Win32.MbIconError | Win32.MbSetForeground | Reading(record));
+            }
+
+            return null;
+        }
+    }
+
     /// <summary>Removes the installation, with the window unless the uninstallation is very silent.</summary>
-    private static UninstallResult Remove(UninstallRecord record, SetupCommandLine line)
+    private static UninstallResult Remove(UninstallRecord record, SetupCommandLine line, SetupLog log)
     {
         using var places = new WindowsPlaces(record.AllUsers, Environment.ProcessPath ?? "");
         return !line.VerySilent && Windows.Register()
-            ? new UninstallWindow(record).Run(places)
-            : Uninstaller.Run(record, places);
+            ? new UninstallWindow(record).Run(places, log.Line)
+            : Uninstaller.Run(record, places, progress: null, log.Line);
     }
 
     /// <summary>Tells the uninstaller that started this copy how the uninstallation ended: its exit code, on a

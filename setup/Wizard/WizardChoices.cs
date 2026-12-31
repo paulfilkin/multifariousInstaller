@@ -18,7 +18,8 @@ public sealed record TaskGroup(string? Description, IReadOnlyList<TaskChoice> Ta
 
 /// <summary>
 /// What a person chooses on the wizard's pages (TDD 5.1), starting from the earlier installation's choices or the
-/// script's (<see cref="InstallDefaults"/>), and what the wizard shows of them.
+/// script's (<see cref="InstallDefaults"/>) and then the command line's (TDD 6.1), and what the wizard shows of
+/// them.  A silent installation takes them as they start (TDD 6.2).
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class WizardChoices
@@ -26,17 +27,92 @@ public sealed class WizardChoices
     /// <summary>What the Ready page's list is indented by, as Inno Setup's is.</summary>
     private const string Indent = "      ";
 
+    /// <summary>What <c>/DIR</c> and <c>/GROUP</c> can start with, to have the constants in them given their
+    /// values.</summary>
+    private const string ExpandPrefix = "expand:";
+
     private readonly ScriptModel script;
     private readonly SetupConstants constants;
     private readonly HashSet<string> ticked;
 
-    public WizardChoices(ScriptModel script, SetupConstants constants, PreviousInstallation? previous)
+    /// <param name="line">Setup's command line, or null for the choices as they are without one.</param>
+    public WizardChoices(ScriptModel script, SetupConstants constants, PreviousInstallation? previous, SetupCommandLine? line = null)
     {
         this.script = script;
         this.constants = constants;
         AppFolder = InstallDefaults.AppFolder(script, constants, previous);
         GroupName = InstallDefaults.GroupName(script, constants, previous);
         ticked = new HashSet<string>(InstallDefaults.Tasks(script, previous), StringComparer.OrdinalIgnoreCase);
+        if (line is not null) Apply(line);
+    }
+
+    /// <summary>
+    /// The command line's choices, over the ones there were (Inno Setup's help, Setup Command Line Parameters).
+    /// <c>/DIR</c> that is not a full path is taken from the folder setup was started in, as an installer Inno
+    /// Setup made takes it.  <c>/GROUP</c> does nothing where the script hides the Start menu folder's page, and
+    /// <c>/NOICONS</c> nothing where the script doesn't offer the choice.  <c>/TASKS</c> ticks the tasks it names
+    /// and no others; <c>/MERGETASKS</c> ticks the ones it names, and unticks the ones after <c>!</c>, among those
+    /// ticked already.  A name that is none of the script's tasks is passed over.  A <c>*</c> before a name, which
+    /// takes a task's child tasks with it, is taken off: the scripts have no child tasks.
+    /// </summary>
+    private void Apply(SetupCommandLine line)
+    {
+        if (line.Dir is { } dir && Expanded(dir) is { Length: > 0 } folder)
+        {
+            var tidy = DestinationFolder.Tidy(folder);
+            AppFolder = Path.IsPathFullyQualified(tidy) ? tidy : Full(tidy);
+        }
+
+        if (line.Group is { } group && !Is("DisableProgramGroupPage", "yes") && Expanded(group) is { Length: > 0 } name) GroupName = name.Trim();
+        if (line.NoIcons && script.Flag("AllowNoIcons", whenNotSet: false)) NoIcons = true;
+
+        if (line.Tasks is { } only)
+        {
+            ticked.Clear();
+            Tick(only);
+        }
+
+        if (line.MergeTasks is { } merged) Tick(merged);
+    }
+
+    private void Tick(IReadOnlyList<string> names)
+    {
+        foreach (var each in names)
+        {
+            var off = each.StartsWith('!');
+            var task = each.TrimStart('!', '*').Trim();
+            if (script.Tasks.Any(known => known.Name.Equals(task, StringComparison.OrdinalIgnoreCase))) Tick(task, !off);
+        }
+    }
+
+    /// <summary>A switch's value, with its constants' values in when it starts with <c>expand:</c>.  A value whose
+    /// constants can't be given values is passed over.</summary>
+    private string? Expanded(string value)
+    {
+        if (!value.StartsWith(ExpandPrefix, StringComparison.OrdinalIgnoreCase)) return value;
+
+        try
+        {
+            return constants.Expand(value[ExpandPrefix.Length..]);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>A path that is not a full one, from the folder setup was started in.  One Windows can't make a
+    /// path of stays as it is, and the check of the folder refuses it.</summary>
+    private static string Full(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return path;
+        }
     }
 
     /// <summary>The installation folder.</summary>

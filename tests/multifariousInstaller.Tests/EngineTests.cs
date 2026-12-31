@@ -86,8 +86,9 @@ public class EngineTests
 
         Assert.Equal(0, Run(result.Installer!, $"/CHECKPAGES=\"{folder}\" /LANG={language} /CHECKSCALE={scale}"));
 
-        // A picture of the language dialog and of each page, each as wide as the wizard at that scale and its frame.
-        string[] pictures = ["00-language", "01-welcome", "02-selectdir", "03-selectprogramgroup", "04-selecttasks", "05-ready", "06-installing", "07-finished"];
+        // A picture of the language dialog, of each page, and of a /SILENT installation's window, each as wide as
+        // the wizard at that scale and its frame.
+        string[] pictures = ["00-language", "01-welcome", "02-selectdir", "03-selectprogramgroup", "04-selecttasks", "05-ready", "06-installing", "07-finished", "08-silent"];
         foreach (var picture in pictures)
         {
             var bytes = File.ReadAllBytes(Path.Combine(folder, picture + ".png"));
@@ -184,6 +185,153 @@ public class EngineTests
         }
         finally
         {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
+            try
+            {
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKey(@"Software\multifariousInstaller.Tests", throwOnMissingSubKey: false);
+            }
+            catch (InvalidOperationException)
+            {
+                // Another test's key is still in it.
+            }
+        }
+    }
+
+    /// <summary>
+    /// The published engine installs silently (TDD 6): a script of the test's own, with no shortcuts and no
+    /// programs to run, into the test's folder with <c>/DIR</c>, with its registry values under the tests' own key.
+    /// This one is a real installation: its uninstall entry is in the registry of whoever runs the test, under an
+    /// id made for this run, and is removed by the installation's uninstaller and then by the test, whatever
+    /// happens.  The temporary folder is the test's.
+    /// </summary>
+    [Fact]
+    public void ThePublishedEngine_InstallsSilently_ByItsSwitches_AndUninstalls()
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Empty();
+        var id = "multifariousInstaller.Tests." + Guid.NewGuid().ToString("N");
+        var keyPath = $@"Software\multifariousInstaller.Tests\{id}";
+        var entryPath = UninstallEntry.KeyPath(id);
+        var temporary = test.Path("Temp");
+        var app = test.Path("App");
+        Directory.CreateDirectory(temporary);
+
+        test.Write("Notes.txt", "notes");
+        var script = test.Write("Silent.iss", $$"""
+            [Setup]
+            AppId={{id}}
+            AppName=Sample Notes Silent
+            AppVersion=1.2.3
+            DefaultDirName={autopf}\{{id}}
+            DefaultGroupName=Sample Notes Silent
+            ArchitecturesInstallIn64BitMode=x64compatible
+            PrivilegesRequired=lowest
+            AppMutex={{id}}.Running
+            OutputDir=Output
+            OutputBaseFilename=SampleNotesSilent
+
+            [Languages]
+            Name: "en"; MessagesFile: "compiler:Default.isl"
+            Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
+
+            [Tasks]
+            Name: "tips"; Description: "Show a tip each day"; Flags: unchecked
+            Name: "notes"; Description: "Open .note files"
+
+            [Files]
+            Source: "Notes.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+            [Registry]
+            Root: HKCU; Subkey: "{{keyPath}}"; ValueType: string; ValueName: "InstallFolder"; ValueData: "{app}"; Flags: uninsdeletekey
+            Root: HKCU; Subkey: "{{keyPath}}"; ValueType: string; ValueName: "Tips"; ValueData: "yes"; Tasks: tips
+            Root: HKCU; Subkey: "{{keyPath}}"; ValueType: string; ValueName: "NoteFiles"; ValueData: "yes"; Tasks: notes
+            """);
+        var result = test.Compile(script, change: request => request with { Engine = engine! });
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        var installer = result.Installer!;
+        const string Quiet = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-";
+
+        try
+        {
+            // The switches, listed, with nothing shown.
+            Assert.Equal(0, Run(installer, "/HELP " + Quiet, temporary));
+
+            // While the program runs, which its mutex shows, nothing is installed: exit code 1.
+            using (new Mutex(initiallyOwned: false, id + ".Running"))
+            {
+                Assert.Equal(1, Run(installer, $"{Quiet} /DIR=\"{app}\" /LOG=\"{test.Path("running.log")}\"", temporary));
+                Assert.False(Directory.Exists(app));
+                Assert.Contains(File.ReadAllLines(test.Path("running.log")), line => line.EndsWith($"The application is running: its mutex {id}.Running is there (AppMutex)"));
+                Assert.EndsWith("   Exit code 1", File.ReadAllLines(test.Path("running.log"))[^1]);
+            }
+
+            // A log that can't be made, and a folder that can't be used: exit code 1, and nothing installed.
+            Assert.Equal(1, Run(installer, $"{Quiet} /DIR=\"{app}\" /LOG=\"{test.Path(@"None\setup.log")}\"", temporary));
+            Assert.Equal(1, Run(installer, $"{Quiet} /DIR=\"{test.Path("bad*name")}\"", temporary));
+            Assert.False(Directory.Exists(app));
+            using (var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(entryPath)) Assert.Null(entry);
+
+            // The failed run without /LOG left a log in the temporary folder all the same.
+            var kept = Assert.Single(Directory.GetFiles(temporary, "Setup Log *.txt"));
+            Assert.Contains(File.ReadAllLines(kept), line => line.Contains("   Setup can't go on: "));
+
+            // The installation, with every choice from the command line.
+            Assert.Equal(0, Run(installer, $"{Quiet} /DIR=\"{app}\" /NOICONS /TASKS=\"tips\" /LANG=nl /LOG=\"{test.Path("setup.log")}\"", temporary));
+
+            Assert.Equal("notes", File.ReadAllText(Path.Combine(app, "Notes.txt")));
+            Assert.True(File.Exists(Path.Combine(app, "unins000.exe")));
+            Assert.True(File.Exists(Path.Combine(app, "unins000.mfi")));
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath)!)
+            {
+                Assert.Equal(app, key.GetValue("InstallFolder"));
+                Assert.Equal(["InstallFolder", "Tips"], key.GetValueNames().Order());
+            }
+
+            using (var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(entryPath)!)
+            {
+                Assert.Equal(app, ((string)entry.GetValue("Inno Setup: App Path")!).TrimEnd('\\'));
+                Assert.Equal("nl", entry.GetValue("Inno Setup: Language"));
+                Assert.Equal("tips", entry.GetValue("Inno Setup: Selected Tasks"));
+            }
+
+            var log = File.ReadAllLines(test.Path("setup.log"));
+            Assert.EndsWith("   Setup started: " + installer, log[0]);
+            Assert.Contains(log, line => line.EndsWith("   Language: nl"));
+            Assert.Contains(log, line => line.EndsWith("   Installing into " + app));
+            Assert.Contains(log, line => line.EndsWith("   Wrote " + Path.Combine(app, "Notes.txt")));
+            Assert.EndsWith("   Exit code 0", log[^1]);
+
+            // Over it with no choice given, and with the progress window: the folder, the language and the tasks
+            // are the earlier installation's, and the log is a new file in the temporary folder.
+            File.Delete(Path.Combine(app, "Notes.txt"));
+            Assert.Equal(0, Run(installer, "/SILENT /SUPPRESSMSGBOXES /NOCANCEL /LOG", temporary));
+
+            Assert.True(File.Exists(Path.Combine(app, "Notes.txt")));
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath)!) Assert.Equal(["InstallFolder", "Tips"], key.GetValueNames().Order());
+            using (var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(entryPath)!) Assert.Equal("nl", entry.GetValue("Inno Setup: Language"));
+            var logs = Directory.GetFiles(temporary, "Setup Log *.txt").Order().ToArray();
+            Assert.Equal(2, logs.Length);
+            Assert.EndsWith("#002.txt", logs[1]);
+            Assert.Contains(File.ReadAllLines(logs[1]), line => line.EndsWith("   A silent installation: the progress window alone"));
+
+            // The uninstaller, silently, with a log of its own.
+            Assert.Equal(0, Run(Path.Combine(app, "unins000.exe"), $"/VERYSILENT /SUPPRESSMSGBOXES /LOG=\"{test.Path("uninstall.log")}\"", temporary));
+
+            Assert.True(Gone(app), "The installation folder was not removed.");
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath)) Assert.Null(key);
+            using (var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(entryPath)) Assert.Null(entry);
+            var removed = File.ReadAllLines(test.Path("uninstall.log"));
+            Assert.Contains("   Uninstall started: ", removed[0]);
+            Assert.Contains(removed, line => line.EndsWith("   Deleted " + Path.Combine(app, "Notes.txt")));
+            Assert.EndsWith("   Exit code 0", removed[^1]);
+            Assert.True(Deletable(Path.Combine(Assert.Single(Directory.GetDirectories(temporary, "mfi-uninstall-*")), "unins000.exe")), "The copy did not end.");
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(entryPath, throwOnMissingSubKey: false);
             Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
             try
             {

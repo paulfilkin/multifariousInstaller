@@ -10,7 +10,8 @@ namespace MultifariousInstaller.Engine.Ui;
 /// The wizard (TDD 5.1): one window with a header, the page's controls and the buttons under them.  What each page
 /// shows and checks is the setup library's (<c>setup\Wizard\</c>); this is the window.  A page's controls are made
 /// when it is shown and taken away when it is left, and what was chosen is kept in a <see cref="WizardChoices"/>.
-/// The installation runs on a thread of its own and tells the window what it is doing with messages.
+/// The installation runs on a thread of its own and tells the window what it is doing with messages.  Made with the
+/// Installing page alone, it is the progress window of a <c>/SILENT</c> installation (TDD 6.2).
 /// </summary>
 internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
 {
@@ -30,14 +31,18 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     private readonly IInstallPlaces places;
     private readonly Language language;
     private readonly PreviousInstallation? previous;
-    private readonly IReadOnlyDictionary<string, string> parameters;
+    private readonly SetupCommandLine line;
     private readonly string setupProgram;
+    private readonly SetupLog log;
     private readonly SetupConstants constants;
     private readonly WizardTexts texts;
     private readonly WizardChoices choices;
     private readonly IReadOnlyList<WizardPage> pages;
     private readonly uint extended;
     private readonly bool fixedScale;
+
+    /// <summary>The window has the Installing page and no other: a silent installation's progress window.</summary>
+    private readonly bool alone;
 
     private Look look;
     private int index;
@@ -68,22 +73,26 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     private string? notice;
 
     /// <param name="previous">The installation before this one, or null.</param>
+    /// <param name="line">Setup's command line: the pages start from its choices (TDD 6.1).</param>
+    /// <param name="log">The log (TDD 6.5); left out, none is kept.</param>
     /// <param name="pages">The pages to show; left out, the ones the script calls for.</param>
     /// <param name="scale">A scale in per cent to draw at whatever the monitor's, for the check pictures.</param>
     public WizardWindow(InstallerPackage package, IInstallPlaces places, Language language, PreviousInstallation? previous,
-        IReadOnlyDictionary<string, string> parameters, string setupProgram, IReadOnlyList<WizardPage>? pages = null, int? scale = null)
+        SetupCommandLine line, string setupProgram, SetupLog? log = null, IReadOnlyList<WizardPage>? pages = null, int? scale = null)
     {
         this.package = package;
         this.places = places;
         this.language = language;
         this.previous = previous;
-        this.parameters = parameters;
+        this.line = line;
         this.setupProgram = setupProgram;
+        this.log = log ?? SetupLog.None();
         script = package.Script;
-        constants = new SetupConstants(places, language, parameters);
+        constants = new SetupConstants(places, language, line.Parameters);
         texts = new WizardTexts(script, language, constants);
-        choices = new WizardChoices(script, constants, previous);
+        choices = new WizardChoices(script, constants, previous, line);
         this.pages = pages ?? WizardPages.For(script, previous);
+        alone = this.pages.Count == 1 && this.pages[0] == WizardPage.Installing;
         fixedScale = scale is not null;
 
         // A right-to-left language mirrors the window and everything in it.
@@ -111,6 +120,19 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         Win32.SetForegroundWindow(Window);
         Windows.Run(Window);
         return ExitCode;
+    }
+
+    /// <summary>
+    /// A <c>/SILENT</c> installation's window (TDD 6.2): shows the Installing page, runs the installation it is
+    /// given on a thread of its own, and stays until that has ended.  It reports nothing at the end and has no last
+    /// page: whoever asked for the installation has the result.
+    /// </summary>
+    public InstallResult RunAlone(Func<IInstallEvents, CancellationToken, InstallResult> installation)
+    {
+        Win32.ShowWindow(Window, Win32.SwShow);
+        Start(installation);
+        Windows.Run(Window);
+        return result ?? new InstallResult(InstallOutcome.Failed);
     }
 
     /// <summary>
@@ -364,7 +386,9 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         Win32.ShowWindow(back, before && index > 0 ? Win32.SwShow : Win32.SwHide);
         Win32.ShowWindow(next, page != WizardPage.Installing ? Win32.SwShow : Win32.SwHide);
         Win32.ShowWindow(cancel, page != WizardPage.Finished ? Win32.SwShow : Win32.SwHide);
-        Win32.EnableWindow(cancel, true);
+
+        // With /NOCANCEL an installation can't be cancelled once it has begun.
+        Win32.EnableWindow(cancel, !(page == WizardPage.Installing && line.NoCancel));
 
         // Enter presses Next wherever the keyboard is, unless it is on another button.
         defaultId = page != WizardPage.Installing ? IdNext : 0;
@@ -558,7 +582,13 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         index = pages.ToList().IndexOf(WizardPage.Installing);
         Show(Page);
 
-        var request = choices.Request(package, places, language, setupProgram, parameters);
+        var request = choices.Request(package, places, language, setupProgram, line.Parameters) with { Log = log.Line };
+        Start((events, cancellation) => Installer.Run(request, events, cancellation));
+    }
+
+    /// <summary>Runs an installation on a thread of its own, which tells the window when it has ended.</summary>
+    private void Start(Func<IInstallEvents, CancellationToken, InstallResult> installation)
+    {
         cancelling = new CancellationTokenSource();
         installing = true;
 
@@ -567,7 +597,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         {
             try
             {
-                result = Installer.Run(request, this, token);
+                result = installation(this, token);
             }
             catch (Exception error)
             {
@@ -643,23 +673,20 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     /// A file that can't be written: Windows' own three buttons, as Inno Setup had them for years.  Retry tries
     /// again (and takes the read-only mark off a file that has it), Ignore leaves the file out, Abort cancels.
     /// </summary>
-    private FileAnswer AskAboutFile()
-    {
-        if (problem is null) return FileAnswer.Cancel;
-
-        var text = problem.Path + "\r\n\r\n" + problem.Message;
-        return Win32.MessageBox(Window, text, texts.WindowTitle, Win32.MbAbortRetryIgnore | Win32.MbIconWarning | Win32.MbDefaultButton2 | Reading) switch
-        {
-            Win32.IdRetry => FileAnswer.TryAgain,
-            Win32.IdIgnore => FileAnswer.Skip,
-            _ => FileAnswer.Cancel,
-        };
-    }
+    private FileAnswer AskAboutFile() =>
+        problem is null ? FileAnswer.Cancel : SilentUi.AboutFile(Window, problem, texts.WindowTitle, language);
 
     private void Installed()
     {
         installing = false;
         var ended = result ?? new InstallResult(InstallOutcome.Failed);
+
+        // A silent installation's window reports nothing: whoever asked for the installation does (TDD 6.2).
+        if (alone)
+        {
+            Close(SetupExit.For(ended.Outcome));
+            return;
+        }
 
         switch (ended.Outcome)
         {
@@ -696,7 +723,15 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         Win32.ShowWindow(Window, Win32.SwHide);
         for (var i = 0; i < afterInstall.Count; i++)
         {
-            if (runTicks[i] && !Installer.Start(afterInstall[i])) Box(texts.Message("ErrorExecutingProgram", afterInstall[i].Filename), Win32.MbIconWarning);
+            if (!runTicks[i])
+            {
+                log.Line($"Not ticked on the last page: {afterInstall[i].Filename}");
+                continue;
+            }
+
+            var started = Installer.Start(afterInstall[i]).Started;
+            log.Line(started ? $"Started from the last page: {afterInstall[i].Filename}" : $"Could not start {afterInstall[i].Filename}");
+            if (!started) Box(texts.Message("ErrorExecutingProgram", afterInstall[i].Filename), Win32.MbIconWarning);
         }
 
         Close(SetupExit.Installed);
@@ -716,7 +751,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
 
         if (installing)
         {
-            if (cancelling is null || cancelling.IsCancellationRequested) return;
+            if (line.NoCancel || cancelling is null || cancelling.IsCancellationRequested) return;
 
             // The installation goes on while the question is up, and may end before it is answered.
             if (!Yes(texts.Message("ExitSetupMessage"), language.Message("ExitSetupTitle")) || !installing) return;

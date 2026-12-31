@@ -62,9 +62,12 @@ public static class Uninstaller
     /// the installation folder stay for <see cref="Finish"/>.
     /// </summary>
     /// <param name="progress">Told how many of the steps are done, on the thread this runs on.</param>
-    public static UninstallResult Run(UninstallRecord record, IInstallPlaces places, Action<InstallProgress>? progress = null)
+    /// <param name="log">Takes a line for the log (TDD 6.5): what was removed and what was left.</param>
+    public static UninstallResult Run(UninstallRecord record, IInstallPlaces places, Action<InstallProgress>? progress = null,
+        Action<string>? log = null)
     {
         var left = new List<string>();
+        log?.Invoke($"Uninstalling {record.AppName} from {record.AppFolder}");
 
         // An upgrade's lines come after an earlier version's, so going back through them undoes the latest first.
         var made = record.Items.Where(item => item.Kind is RecordKind.File or RecordKind.RegistryValue or RecordKind.RegistryKey
@@ -80,27 +83,33 @@ public static class Uninstaller
 
         foreach (var item in made)
         {
-            if (item.Kind == RecordKind.File) DeleteFile(item.Path, left);
-            else Registry(item, places, left);
+            if (item.Kind == RecordKind.File) DeleteFile(item.Path, left, log);
+            else Registry(item, places, left, log);
             Step();
         }
 
         foreach (var folder in folders)
         {
-            RemoveIfEmpty(folder, left);
+            RemoveIfEmpty(folder, left, log);
             Step();
         }
 
         foreach (var item in deletes)
         {
-            Delete(item, left);
+            Delete(item, left, log);
             Step();
         }
 
-        RemoveEntry(record, places, left);
-        if (record.ChangesAssociations) places.AssociationsChanged();
+        RemoveEntry(record, places, left, log);
+        if (record.ChangesAssociations)
+        {
+            places.AssociationsChanged();
+            log?.Invoke("Told Windows that file associations changed");
+        }
+
         Step();
 
+        log?.Invoke(left.Count == 0 ? "Everything the record lists is removed" : "Not everything could be removed");
         return new UninstallResult(left);
     }
 
@@ -111,10 +120,11 @@ public static class Uninstaller
     /// </summary>
     public static UninstallResult Finish(UninstallRecord record)
     {
+        // Nothing for the log from here: this is tried again and again, and whoever calls it writes how it ended.
         var left = new List<string>();
-        DeleteFile(Path.Combine(record.AppFolder, Installer.UninstallerName), left);
-        DeleteFile(Path.Combine(record.AppFolder, Installer.RecordName), left);
-        foreach (var folder in Folders(record)) RemoveIfEmpty(folder, left);
+        DeleteFile(Path.Combine(record.AppFolder, Installer.UninstallerName), left, log: null);
+        DeleteFile(Path.Combine(record.AppFolder, Installer.RecordName), left, log: null);
+        foreach (var folder in Folders(record)) RemoveIfEmpty(folder, left, log: null);
 
         return new UninstallResult(left);
     }
@@ -178,41 +188,51 @@ public static class Uninstaller
     /// Deletes a file the installation made.  A file marked read-only is not deleted: Inno Setup's help has a flag
     /// for taking the mark off first (<c>uninsremovereadonly</c>), which no script here uses.
     /// </summary>
-    private static void DeleteFile(string path, List<string> left)
+    private static void DeleteFile(string path, List<string> left, Action<string>? log)
     {
         try
         {
-            if (File.Exists(path)) File.Delete(path);
+            if (!File.Exists(path)) return;
+
+            File.Delete(path);
+            log?.Invoke($"Deleted {path}");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             left.Add(path);
+            log?.Invoke($"Could not delete {path}: {SetupLog.OneLine(Native.ErrorText(error))}");
         }
     }
 
     /// <summary>Removes a folder that has nothing in it.  A link to a folder elsewhere is left as it is.</summary>
-    private static void RemoveIfEmpty(string path, List<string> left)
+    private static void RemoveIfEmpty(string path, List<string> left, Action<string>? log)
     {
         try
         {
             var folder = new DirectoryInfo(path);
-            if (!folder.Exists || folder.Attributes.HasFlag(FileAttributes.ReparsePoint)) return;
-            if (folder.EnumerateFileSystemInfos().Any()) return;
+            if (!folder.Exists) return;
+            if (folder.Attributes.HasFlag(FileAttributes.ReparsePoint) || folder.EnumerateFileSystemInfos().Any())
+            {
+                log?.Invoke($"Left the folder {path}: it is not empty, or is a link");
+                return;
+            }
 
             folder.Delete();
+            log?.Invoke($"Removed the folder {path}");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             left.Add(path);
+            log?.Invoke($"Could not remove the folder {path}: {SetupLog.OneLine(Native.ErrorText(error))}");
         }
     }
 
     /// <summary>An <c>[UninstallDelete]</c> line.  The last part of a name can have wildcards.</summary>
-    private static void Delete(RecordItem item, List<string> left)
+    private static void Delete(RecordItem item, List<string> left, Action<string>? log)
     {
         if (item.Kind == RecordKind.DeleteFolderIfEmpty)
         {
-            RemoveIfEmpty(item.Path, left);
+            RemoveIfEmpty(item.Path, left, log);
             return;
         }
 
@@ -222,7 +242,7 @@ public static class Uninstaller
             var pattern = Path.GetFileName(item.Path);
             if (folder is null || pattern.Length == 0 || !Directory.Exists(folder)) return;
 
-            foreach (var file in Directory.GetFiles(folder, pattern)) DeleteFile(file, left);
+            foreach (var file in Directory.GetFiles(folder, pattern)) DeleteFile(file, left, log);
             if (item.Kind != RecordKind.DeleteFilesAndFolders) return;
 
             foreach (var found in Directory.GetDirectories(folder, pattern))
@@ -231,27 +251,31 @@ public static class Uninstaller
                 {
                     // A link to a folder elsewhere is removed as a link: what it points at is never gone into.
                     Undo.DeleteTree(found);
+                    log?.Invoke($"Deleted the folder {found} ([UninstallDelete])");
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
                     left.Add(found);
+                    log?.Invoke($"Could not delete the folder {found}: {SetupLog.OneLine(Native.ErrorText(error))}");
                 }
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             left.Add(item.Path);
+            log?.Invoke($"Could not delete {item.Path}: {SetupLog.OneLine(Native.ErrorText(error))}");
         }
     }
 
     /// <summary>A registry line: a value, a key with everything in it, or a key when nothing is left in it.</summary>
-    private static void Registry(RecordItem item, IInstallPlaces places, List<string> left)
+    private static void Registry(RecordItem item, IInstallPlaces places, List<string> left, Action<string>? log)
     {
         // A line with no key would be the root itself.
         var path = item.Path.Trim('\\');
         if (path.Length == 0) return;
 
         var rootName = item.Root ?? RegistryRoot.Hkcu;
+        var named = RootName(rootName) + "\\" + path;
         try
         {
             var root = places.Root(rootName);
@@ -259,25 +283,34 @@ public static class Uninstaller
             {
                 case RecordKind.RegistryValue:
                     using (var key = root.OpenSubKey(path, writable: true)) key?.DeleteValue(item.ValueName ?? "", throwOnMissingValue: false);
+                    log?.Invoke($"Removed the registry value {named} [{(item.ValueName is { Length: > 0 } name ? name : "(default)")}]");
                     break;
 
                 case RecordKind.RegistryKey:
                     root.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
+                    log?.Invoke($"Removed the registry key {named}");
                     break;
 
                 case RecordKind.RegistryKeyIfEmpty:
                     using (var key = root.OpenSubKey(path))
                     {
-                        if (key is null || key.ValueCount > 0 || key.SubKeyCount > 0) return;
+                        if (key is null) return;
+                        if (key.ValueCount > 0 || key.SubKeyCount > 0)
+                        {
+                            log?.Invoke($"Left the registry key {named}: it is not empty");
+                            return;
+                        }
                     }
 
                     root.DeleteSubKey(path, throwOnMissingSubKey: false);
+                    log?.Invoke($"Removed the empty registry key {named}");
                     break;
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException or InvalidOperationException)
         {
-            left.Add(RootName(rootName) + "\\" + path);
+            left.Add(named);
+            log?.Invoke($"Could not remove the registry entry {named}");
         }
     }
 
@@ -285,10 +318,11 @@ public static class Uninstaller
     /// Removes the application's uninstall entry (TDD 10), so Windows lists it no more.  An entry that names another
     /// folder is another installation's, made after this one, and stays.
     /// </summary>
-    private static void RemoveEntry(UninstallRecord record, IInstallPlaces places, List<string> left)
+    private static void RemoveEntry(UninstallRecord record, IInstallPlaces places, List<string> left, Action<string>? log)
     {
         var rootName = record.AllUsers ? RegistryRoot.Hklm : RegistryRoot.Hkcu;
         var path = UninstallEntry.KeyPath(record.AppId);
+        var named = RootName(rootName) + "\\" + path;
         try
         {
             var root = places.Root(rootName);
@@ -296,14 +330,20 @@ public static class Uninstaller
             {
                 if (key is null) return;
                 if (key.GetValue(UninstallEntry.AppPath) is string folder &&
-                    !string.Equals(folder.TrimEnd('\\'), record.AppFolder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+                    !string.Equals(folder.TrimEnd('\\'), record.AppFolder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                {
+                    log?.Invoke($"Left the uninstall entry {named}: it names another folder, {folder}");
+                    return;
+                }
             }
 
             root.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
+            log?.Invoke($"Removed the uninstall entry {named}");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
         {
-            left.Add(RootName(rootName) + "\\" + path);
+            left.Add(named);
+            log?.Invoke($"Could not remove the uninstall entry {named}");
         }
     }
 

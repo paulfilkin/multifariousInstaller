@@ -32,7 +32,7 @@ public class WizardTests
         """;
 
     /// <summary>Folders that are only names: nothing here looks in one.</summary>
-    private sealed class NamedPlaces : IInstallPlaces
+    internal sealed class NamedPlaces : IInstallPlaces
     {
         public bool AllUsers => false;
 
@@ -639,7 +639,7 @@ public class WizardTests
 
             var request = choices.Request(package, places, language, test.Path(@"Wizard\Output\SampleNotesWizard.exe"), parameters: null) with
             {
-                Start = _ => true,
+                Start = _ => new ProgramStart(true),
             };
             var result = Installer.Run(request, new TestEvents(), TestContext.Current.CancellationToken);
 
