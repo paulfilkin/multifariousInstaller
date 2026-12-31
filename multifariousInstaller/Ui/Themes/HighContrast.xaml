@@ -36,6 +36,18 @@
     <SolidColorBrush x:Key="WarningSoft" Color="{x:Static SystemColors.WindowColor}" />
     <SolidColorBrush x:Key="Danger" Color="{x:Static SystemColors.WindowTextColor}" />
 
+    <!-- The script editor's colours (TDD 8.5).  A contrast theme has few colours made to be read on its window
+         colour: headings, names and Pascal's words take the one for links, comments the one for text that is set
+         back, and everything else is window text. -->
+    <SolidColorBrush x:Key="CodeSection" Color="{x:Static SystemColors.HotTrackColor}" />
+    <SolidColorBrush x:Key="CodeName" Color="{x:Static SystemColors.HotTrackColor}" />
+    <SolidColorBrush x:Key="CodeConstant" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="CodeComment" Color="{x:Static SystemColors.GrayTextColor}" />
+    <SolidColorBrush x:Key="CodePreprocessor" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="CodeKeyword" Color="{x:Static SystemColors.HotTrackColor}" />
+    <SolidColorBrush x:Key="CodeText" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="CodeNumber" Color="{x:Static SystemColors.WindowTextColor}" />
+
     <!-- Fluent's accent keys, from the highlight too. -->
     <x:Static x:Key="SystemAccentColor" Member="SystemColors.HighlightColor" />
     <x:Static x:Key="SystemAccentColorLight1" Member="SystemColors.HighlightColor" />

@@ -38,6 +38,17 @@
     <SolidColorBrush x:Key="WarningSoft" Color="#FBF1E2" />
     <SolidColorBrush x:Key="Danger" Color="#B3261E" />
 
+    <!-- The script editor's colours (TDD 8.5), one for each kind of run the library finds in a script.  Each is
+         4.5:1 or better on Surface, the editor's background, and a test fails when one isn't. -->
+    <SolidColorBrush x:Key="CodeSection" Color="#0E6E6E" />
+    <SolidColorBrush x:Key="CodeName" Color="#1F5FAE" />
+    <SolidColorBrush x:Key="CodeConstant" Color="#A04E12" />
+    <SolidColorBrush x:Key="CodeComment" Color="#3A7438" />
+    <SolidColorBrush x:Key="CodePreprocessor" Color="#7A3E9D" />
+    <SolidColorBrush x:Key="CodeKeyword" Color="#A31D5B" />
+    <SolidColorBrush x:Key="CodeText" Color="#8A5A00" />
+    <SolidColorBrush x:Key="CodeNumber" Color="#00748A" />
+
     <!-- Fluent accent overrides, so focus rings, checks and selections use the brand teal. -->
     <Color x:Key="SystemAccentColor">#0E6E6E</Color>
     <Color x:Key="SystemAccentColorLight1">#128080</Color>

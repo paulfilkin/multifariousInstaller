@@ -160,7 +160,7 @@ public static class Constants
 
     /// <summary>Where the constant opening at <paramref name="open"/> closes, past any constants inside it; -1 when
     /// it doesn't.</summary>
-    private static int Closing(string text, int open)
+    internal static int Closing(string text, int open)
     {
         var depth = 0;
         for (var i = open; i < text.Length; i++)

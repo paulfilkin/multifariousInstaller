@@ -26,6 +26,12 @@
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
+  <!-- The setup library: what the editor asks about a script's text (TDD 8.5).  Inno Setup's message files come
+       beside the application with it. -->
+  <ItemGroup>
+    <ProjectReference Include="..\setup\multifariousInstaller.Setup.csproj" />
+  </ItemGroup>
+
   <!-- Every interface string is in Resources\Strings.resx; the Strings class is generated at build, into obj. -->
   <ItemGroup>
     <EmbeddedResource Update="Resources\Strings.resx">

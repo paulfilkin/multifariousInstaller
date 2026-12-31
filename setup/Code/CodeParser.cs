@@ -10,8 +10,8 @@ namespace MultifariousInstaller.Setup.Code;
 /// </summary>
 internal sealed class CodeParser
 {
-    /// <summary>Pascal's own words, which can't be names.</summary>
-    private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>Pascal's own words, which can't be names.  The editor colours them (TDD 8.5).</summary>
+    internal static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
     {
         "and", "array", "begin", "case", "const", "div", "do", "downto", "else", "end", "except", "finally", "for",
         "function", "goto", "if", "in", "label", "mod", "nil", "not", "of", "or", "procedure", "program", "record",

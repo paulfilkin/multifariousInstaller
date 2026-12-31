@@ -18,12 +18,14 @@ Read `Docs/Design/TDD_multifariousInstaller.md` before changing anything structu
 multifariousInstaller.sln
 multifariousInstaller\            the application: WPF, net10.0-windows
   App.xaml(.cs)                   start-up order and the command line (CommandLine)
-  MainWindow.xaml(.cs)            top bar, body, status bar; zoom; window placement
+  MainWindow.xaml(.cs)            top bar, body, status bar; the script, its commands and the menu; zoom; window placement
   Core\Log.cs                     the log, %LocalAppData%\multifariousInstaller\Logs
   Resources\Strings.resx          every interface string
   Resources\multifariousInstaller.ico   the program's icon (TDD 8.1)
   Ui\ThemeManager.cs, ThemeFonts.cs, Theme.xaml, Themes\   palettes, styles, type
   Ui\UiKit.cs, MessageDialog.cs, AboutWindow.cs            building blocks and windows
+  Ui\ScriptEditor.cs              the script editor: WPF's text box with the colouring drawn over it, and line numbers (TDD 8.5)
+  Ui\FindBar.cs                   the bar above the editor: Find, Replace and Go to line
   Ui\LanguageManager.cs, Zoom.cs, WindowFit.cs, Shortcuts.cs, ShortcutTable.cs, AppSettings.cs
   Ui\ScreenshotRunner.cs, AccessibilityReport.cs           the checks' pictures and report
 engine\                           the setup engine: NativeAOT, no packages; uses the setup library
@@ -50,6 +52,9 @@ setup\                            the setup library: no UI, no packages, NativeA
   Code\CodeRunner.cs, ICodeHost.cs, CodeFailure.cs   the interpreter, what it asks of setup, code that fails while it runs
   Messages\SetupLanguages.cs      gives a script's languages their texts, or every error (TDD 4.5)
   Messages\MessageFile.cs, Language.cs, LanguageOptions.cs
+  Edit\ScriptColours.cs           the runs the editor colours in each line of a script, by the reader's rules (TDD 8.5)
+  Edit\ScriptFile.cs              a script's file as the editor holds it: its byte-order mark and line ending kept
+  Edit\ScriptSearch.cs            find and replace in the editor's text
   Compile\SetupCompiler.cs        makes an installer from a script, or gives every error (TDD 7.1)
   Compile\SourceFiles.cs          the files a [Files] entry names
   Compile\ExeResources.cs, IconFile.cs, VersionResource.cs, Native.cs   the installer's icon and version details
@@ -72,7 +77,7 @@ cli\                              the command-line compiler, mic.exe: NativeAOT,
   CommandLine.cs                  reads a command line: the switches acted on and the ones refused by name
   CompilerRun.cs                  one run: compiles, prints, gives the exit code
   CliTexts.cs                     what it prints, in English
-tests\multifariousInstaller.Tests\   unit tests for the library and the command-line compiler
+tests\multifariousInstaller.Tests\   unit tests for the library and the command-line compiler; the palettes come beside them
   Scripts\                        sample scripts written for the tests, and a sample message file
   Scripts\Compile\                the files the sample script Compile.iss makes an installer from
   Scripts\Install\                the files the sample script Install.iss installs
@@ -137,11 +142,13 @@ That one command publishes the engine too and copies it beside `mic.exe`, where 
 
 An installer's own switches for checking (TDD 9.2): `/CHECKPAGES="<folder>"` saves a picture of the language dialog, of every page of the wizard and of a `/SILENT` installation's window in the folder, with `pages.txt` listing each page's controls in Tab order and the name a screen reader is given, and installs nothing; `/LANG=<name>` chooses the language and `/CHECKSCALE=<percent>` the scale.  An uninstaller (`unins000.exe` beside its `unins000.mfi`) takes `/CHECKPAGES` and `/CHECKSCALE` too: one picture of its window, in the record's language, and nothing removed.
 
-The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
+The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`, a script's path to open it, and `--show <find|replace|goto|layer>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
 
 ```
-dotnet run --no-build --project multifariousInstaller\multifariousInstaller.csproj -- --screenshot multifariousInstaller\shots\main-light.png --theme light
+dotnet run --no-build --project multifariousInstaller\multifariousInstaller.csproj -- --screenshot multifariousInstaller\shots\main-light.png --theme light tests\multifariousInstaller.Tests\Scripts\Code.iss --show replace
 ```
+
+The editor's colouring is a layer drawn over a text box (TDD 8.5).  After a change to `Ui\ScriptEditor.cs`, take the picture with `--show layer` and a sample script at `--scale 1`, at `--scale 1.5` and at `--zoom 200`: the text box's own text is in the colour for errors beneath the layer, and none of it may show.  Look at the pictures with the bar open, in light, dark and `--high-contrast`, after a change to `Ui\FindBar.cs`, and run `--a11y-report` with `--show replace`: it must find no problem.
 
 The version is `<Version>` in `multifariousInstaller\multifariousInstaller.csproj`, `engine\multifariousInstaller.Engine.csproj` and `cli\multifariousInstaller.Cli.csproj`.  There is no release process yet.
 
@@ -153,7 +160,8 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - A directive, parameter, flag or constant added to the reader goes into a sample script in `tests\multifariousInstaller.Tests\Scripts\` too, and a `[LangOptions]` entry into `Scripts\Messages\Sample.isl`.  A test fails when a directive or a constant has none.  A type, support function, constant or event added to the Pascal subset goes into `Scripts\Code.iss`, and a test fails when one has none.  Sample scripts are written for the tests: never copy from a real one.
 - The files in `setup\Bundled\` are Inno Setup's, byte for byte: never edit, reformat or re-save one, and copy them only with a command that copies bytes.  A test compares each with `BundledFiles.sha256`.  A newer version replaces the files, that list and the version in `ThirdPartyNotices.txt` in one branch (TDD 11).
 - Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from the English ones in `engine\EngineTexts.cs`: what it reports when it has no installer data, what the uninstaller reports when its record is missing or damaged, the list of switches `/HELP` shows, and, until the part each names is built, why it won't install (TDD 5).  The uninstaller's other texts come from its record, where the installation saved them in its language.  The log's lines are English too, and are written where the thing they report is done (TDD 6.5), and so is what is reported when a script's `[Code]` fails while it runs, which is in `setup\Code\CodeFailure.cs` (TDD 4.6).  Add none without agreeing it.  What the command-line compiler prints is English, in `cli\CliTexts.cs`; a script error it prints is the library's.
-- Colours only through `DynamicResource` from `Ui\Themes\*.xaml`; a new key goes in all three palettes.
+- Colours only through `DynamicResource` from `Ui\Themes\*.xaml`; a new key goes in all three palettes.  The editor's colours are the keys `Code` and the name of a kind of run (`ColourKind` in `setup\Edit\ScriptColours.cs`): a kind added there gets a key in all three, and a test fails without one, or with one under 4.5:1 on `Surface` in light or dark.
+- What the editor does that needs no interface goes in `setup\Edit\`, where the tests reach it: they can't reference the application.  The colouring follows the reader's rules, so a change to what the reader takes as a heading, a comment, a name or a constant, or to Pascal's words, is checked against `ScriptColours` too.
 - Every window: `UiKit.Typeface(this)`, `LanguageManager.Prepare(this)`, `ThemeManager.ApplyTitleBar(this)`, and `Zoom.Prepare(this)` last.  Never set `FontFamily` to a face; use the `UiFont`, `DisplayFont` and `CodeFont` resources.
 - Messages through `MessageDialog.Show`, never `MessageBox.Show`.
 - Shortcuts are defined in `ShortcutTable` and nowhere else.
@@ -182,5 +190,9 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - The shell Claude runs commands in, in the Claude desktop app, has a private copy of the registry under `HKCU` (seen 31 December 2026).  An installer or a test run from it writes its uninstall entry and its keys there, and the real registry is left alone.  It could not see an uninstall entry written by an installer run from a person's own terminal, though it saw the files.  So a check from that shell that an entry is there, has gone or is unchanged is a check of the copy: run `reg query` in the person's terminal for the real one.
 - Inno Setup's help at `jrsoftware.org/ishelp/index.php?topic=<name>` returns an empty frame to a fetch.  The text is at `jrsoftware.org/ishelp/topic_<name>.htm`, for example `topic_setupexitcodes.htm` and `topic_setupcmdline.htm`.
 - `--screenshot` and `--a11y-report` read no settings and write no log.  A run that fails writes `<file>.error.txt` beside the file asked for.
+- A check picture's window never has the keyboard, and a text box that has never had it draws no selection.  `ScriptEditor.ShowSelectionForCheck` has the box draw one for a picture.
+- Fluent's own text box drew nothing at all with `--high-contrast`, neither its frame nor its text (seen 31 December 2026).  A text box is given the palette's colours where it is made, as `FindBar` does.
+- Inside a class made from `Border`, `BackgroundProperty` is the border's.  For another control write `Control.BackgroundProperty`.
+- WPF has a `TextSearch` of its own in `System.Windows.Controls`, which is why the library's is `ScriptSearch`.
 - Designated Driver counts an untracked file as an uncommitted change and won't update branches until the tree is clean.  Keep a draft that isn't ready to commit in an ignored folder, or list it in `.git\info\exclude`.
 - `grep` in Git Bash crashed with a core dump from the Claude desktop app's shell (30 December 2026), and a check built on it then reported every line as missing.  Run checks in PowerShell.

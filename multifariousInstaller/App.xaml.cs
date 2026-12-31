@@ -50,6 +50,9 @@ public partial class App : Application
             var window = new MainWindow(settings);
             MainWindow = window;
             if (args.Zoom is { } zoom) window.ShowZoom(zoom);
+            // A script named on the command line opens in the window (TDD 8.5).
+            if (args.Files.Count > 0) window.OpenAtStart(args.Files[0]);
+            if (args.Show is { } show) window.ShowForCheck(show);
             if (screenshot)
             {
                 window.HideVersion();
@@ -108,13 +111,17 @@ public sealed record CommandLine
     /// <summary>The settings file to use in place of the person's own.</summary>
     public string? Settings { get; init; }
 
+    /// <summary>What a check picture or report shows besides the window as it opens (TDD 9.2): <c>layer</c>,
+    /// <c>find</c>, <c>replace</c> or <c>goto</c>.</summary>
+    public string? Show { get; init; }
+
     /// <summary>Scripts named on the command line.</summary>
     public IReadOnlyList<string> Files { get; init; } = [];
 
     public static CommandLine Parse(string[] a)
     {
         var files = new List<string>();
-        string? screenshot = null, report = null, language = null, settings = null;
+        string? screenshot = null, report = null, language = null, settings = null, show = null;
         int width = 1280, height = 820;
         double? scale = null, zoom = null;
         ThemeChoice? theme = null;
@@ -126,6 +133,7 @@ public sealed record CommandLine
                 case "--screenshot" when next is not null: screenshot = a[++i]; break;
                 case "--a11y-report" when next is not null: report = a[++i]; break;
                 case "--settings" when next is not null: settings = a[++i]; break;
+                case "--show" when next is not null: show = a[++i].ToLowerInvariant(); break;
                 case "--high-contrast": ThemeManager.ForceHighContrast = true; break;
                 case "--language" when next is not null: language = a[++i]; break;
                 case "--zoom" when next is not null && double.TryParse(next.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var z) && z is >= 50 and <= 300:
@@ -143,6 +151,6 @@ public sealed record CommandLine
                     break;
             }
         }
-        return new CommandLine { Screenshot = screenshot, Report = report, Width = width, Height = height, Scale = scale, Theme = theme, Language = language, Zoom = zoom, Settings = settings, Files = files };
+        return new CommandLine { Screenshot = screenshot, Report = report, Width = width, Height = height, Scale = scale, Theme = theme, Language = language, Zoom = zoom, Settings = settings, Show = show, Files = files };
     }
 }
