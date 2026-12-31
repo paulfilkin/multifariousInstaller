@@ -28,6 +28,8 @@
     <!-- The sample scripts are read from beside the tests, and the sample message file with them. -->
     <None Update="Scripts\**\*.iss" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Scripts\**\*.isl" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The files the sample script Compile.iss makes an installer from. -->
+    <None Update="Scripts\Compile\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- The SHA-256 of each bundled message file, recorded when the files were brought in (TDD 11).  The files
          themselves come beside the tests through the library's project. -->
     <None Update="BundledFiles.sha256" CopyToOutputDirectory="PreserveNewest" />

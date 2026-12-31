@@ -33,4 +33,24 @@
     <StackTraceSupport>false</StackTraceSupport>
   </PropertyGroup>
 
+  <!-- The setup library: the engine reads its installer's data with it (TDD 7.2). -->
+  <ItemGroup>
+    <ProjectReference Include="..\setup\multifariousInstaller.Setup.csproj" />
+  </ItemGroup>
+
+  <!-- The library brings Inno Setup's message files beside whatever uses it.  The engine has no need of them: an
+       installer carries its languages' texts in its data (TDD 11).  So they are left out of its output and of what
+       it is published with. -->
+  <Target Name="LeaveOutMessageFiles" AfterTargets="GetCopyToOutputDirectoryItems">
+    <ItemGroup>
+      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)" Condition="'%(_SourceItemsToCopyToOutputDirectory.Extension)' == '.isl' or '%(_SourceItemsToCopyToOutputDirectory.Filename)%(_SourceItemsToCopyToOutputDirectory.Extension)' == 'license.txt' or '%(_SourceItemsToCopyToOutputDirectory.Filename)%(_SourceItemsToCopyToOutputDirectory.Extension)' == 'ThirdPartyNotices.txt'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="LeaveOutMessageFilesWhenPublishing" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Extension)' == '.isl' or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'license.txt' or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ThirdPartyNotices.txt'" />
+    </ItemGroup>
+  </Target>
+
 </Project>

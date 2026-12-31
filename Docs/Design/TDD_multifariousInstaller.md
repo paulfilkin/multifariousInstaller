@@ -2,7 +2,7 @@
 
 multifariousInstaller builds Windows installers from Inno Setup scripts (`.iss`) without Inno Setup.  It is for the installers multifarious makes: it reads the scripts those projects already have, and supports what they use, not everything Inno Setup does.
 
-Status, 31 December 2026: the repository, the application's shell, the setup engine's skeleton, the script reader (sections 4.1 to 4.4) and the message files with their reader (sections 4.5 and 11) exist.  Everything else in sections 4 to 7 is designed here and not built.  A section marked *planned* describes what an issue will build; change the section in the same branch as the code.
+Status, 31 December 2026: the repository, the application's shell, the script reader (sections 4.1 to 4.4), the message files with their reader (sections 4.5 and 11) and the compiler as a library (sections 7.1 and 7.2) exist.  The setup engine finds, checks and reads an installer's data and installs nothing yet (section 5).  Everything else in sections 4 to 7 is designed here and not built.  A section marked *planned* describes what an issue will build; change the section in the same branch as the code.
 
 ## 1. Purpose and scope
 
@@ -29,19 +29,21 @@ Inno Setup features the scripts don't use: `[Types]`, `[Components]`, `[Dirs]`, 
 | Packages | None in the application, the engine or the library.  The tests project has three (section 9.1) |
 | Targets | Windows 10 and 11, x64 (and ARM64 through Windows' x64 emulation) |
 
-The engine is published with NativeAOT so an installer needs no .NET runtime on the computer it runs on.  The skeleton publishes at 0.75 MB; the working estimate for the finished engine is 3 MB.  The engine has its own manifest: common controls version 6, per-monitor DPI awareness, long paths, and `asInvoker` (section 5.4).
+The engine is published with NativeAOT so an installer needs no .NET runtime on the computer it runs on.  With the library's reader of an installer's data it publishes at 1.9 MB (31 December 2026; 0.75 MB before it); the working estimate for the finished engine is 3 MB.  The engine has its own manifest: common controls version 6, per-monitor DPI awareness, long paths, and `asInvoker` (section 5.4).
 
 ## 3. Repository layout
 
 ```
 multifariousInstaller.sln
 multifariousInstaller\      the application (WPF)                         exists
-engine\                     the setup engine (NativeAOT)                  skeleton
+engine\                     the setup engine (NativeAOT)                  reads its data; installs nothing yet
 setup\                      the setup library; no UI
   Script\                   script reader and model                       exists
   Messages\                 message files and a script's languages        exists
+  Compile\                  the compiler (section 7.1)                    exists
+  Package\                  an installer's data (section 7.2)             exists
   Bundled\                  Inno Setup's message files (section 11)       exists
-                            Pascal subset, package format, compiler       planned
+                            Pascal subset                                 planned
 cli\                        the command-line compiler                     planned
 tests\                      unit tests, with their sample scripts         exists
 global.json                 the test runner (section 9.1)
@@ -51,7 +53,7 @@ Docs\CHANGELOG_multifariousInstaller.md
 Releases\                   installers; untracked
 ```
 
-`setup\` is a class library with no UI and nothing NativeAOT can't compile, because the engine uses its script model, message reader and Pascal subset at install time, and the application and `cli\` use its reader and compiler.  The projects are named `multifariousInstaller.Setup`, `multifariousInstaller.Engine` and so on, with namespaces under `MultifariousInstaller`.
+`setup\` is a class library with no UI and nothing NativeAOT can't compile, because the engine uses its script model, its reader of an installer's data and its Pascal subset at install time, and the application and `cli\` use its reader and compiler.  The projects are named `multifariousInstaller.Setup`, `multifariousInstaller.Engine` and so on, with namespaces under `MultifariousInstaller`.
 
 ## 4. The script *(4.1 to 4.5 exist; 4.6 planned)*
 
@@ -61,7 +63,7 @@ What follows is the whole of what the 25 scripts use, from a survey of them on 3
 
 **Encoding.**  A script is UTF-8, with or without a byte-order mark.  A file that isn't valid UTF-8, or is UTF-16, is an error naming the file.  There is no fall-back to Windows' code page, so a script reads the same on every computer.  Inno Setup has taken UTF-8 without a mark since 6.3; its help doesn't give its rule for other files.  Message files are section 4.5.
 
-**Not checked by the reader:** that a directive setup needs is there, that a file named in the script exists, that a `{cm:Name}` has a message, and the names in `[Code]`.  Those belong to the compiler, the languages (section 4.5) and the interpreter.  For the languages the model lists each `{cm:Name}` in the script with its line.
+**Not checked by the reader:** that a directive setup needs is there, that a file named in the script exists, that a `{cm:Name}` has a message, and the names in `[Code]`.  Those belong to the compiler (section 7.1), the languages (section 4.5) and the interpreter.  For the languages the model lists each `{cm:Name}` in the script with its line.
 
 ### 4.1 Preprocessor
 
@@ -88,7 +90,7 @@ What follows is the whole of what the 25 scripts use, from a survey of them on 3
 | `[InstallDelete]`, `[UninstallDelete]` | `Type`, `Name` | `files`, `filesandordirs`, `dirifempty` |
 | `[Code]` | section 4.6 | |
 
-`Source` takes wildcards.  `compiler:` in a path is the folder holding the bundled message files (section 11).
+`Source` takes wildcards; which files it names is the compiler's (section 7.1).  `compiler:` in a path is the folder holding the bundled message files (section 11).
 
 - A section can come more than once, and section, parameter and flag names are not case-sensitive.  A section, parameter or flag not in the table is an error.
 - A parameter is `Name: value`, with semicolons between parameters, in any order.  A value in double quotes can hold semicolons and spaces at its ends, and a double quote written twice.
@@ -152,9 +154,15 @@ Fifteen scripts have `[Code]`.  An interpreter runs it; there is no compile to n
 
 A name the interpreter doesn't know is a compile error with its line, not a failure during an installation.  DVT Reminder's script is the hardest and is the acceptance test for this section.
 
-## 5. The setup engine *(skeleton)*
+## 5. The setup engine *(reads its data; 5.1 to 5.4 planned)*
 
-One program is the setup, and a copy of it in the installation folder is the uninstaller.  With no installer data attached it reports that and ends with exit code 1.  `/CHECK` is its self-check (section 9.2).
+One program is the setup, and a copy of it in the installation folder is the uninstaller.  At every start it looks in its own file for an installer's data and checks all of it (section 7.2):
+
+- no data: it reports that it holds no installer and ends with exit code 1;
+- data that is cut short or changed: it reports that the installer is damaged and should be downloaded again, and ends with exit code 1;
+- good data: until the wizard is built, it names the application and its version, reports that this version can't install yet, and ends with exit code 1.
+
+Those three texts are English and the engine's own, because they are needed where there is no data to take a text from.  `/CHECK` is its self-check (section 9.2).
 
 ### 5.1 The wizard
 
@@ -239,7 +247,7 @@ Where setup closed a running copy it starts the new one at the end, in a silent 
 | Code | Meaning |
 |---|---|
 | 0 | Installed |
-| 1 | Setup could not start: no installer data, a bad switch value, `InitializeSetup` returned False, or `AppMutex` found a running copy in a silent installation |
+| 1 | Setup could not start: no installer data, installer data that is damaged (section 7.2), a bad switch value, `InitializeSetup` returned False, or `AppMutex` found a running copy in a silent installation |
 | 2 | Cancelled in the wizard before installing began |
 | 3 | A fatal error while preparing to move to the next phase |
 | 4 | A fatal error while installing |
@@ -269,19 +277,61 @@ Exit code 0 when uninstalled; any other code when it was cancelled or failed, an
 
 Each on a clean user account, for DVT Reminder's script and vocabula's: `/VERYSILENT /SUPPRESSMSGBOXES` with no other switch; with `/DesktopIcon=1 /RunAtStartup=1`; with `/TASKS`; with `/DIR`; over an older version with the program running; with a copy that can't be closed (exit code 1, nothing changed); silent uninstall; and the same installer started by the program's own updater.
 
-## 7. The compiler *(planned)*
+## 7. The compiler *(7.1 and 7.2 exist; 7.3 planned)*
 
 ### 7.1 What it does
 
-Reads the script (section 4), resolves `[Files]` sources against the script's folder, checks `[Code]`, compresses the files, and writes `OutputDir\OutputBaseFilename.exe`: a copy of the engine with the icon (`SetupIconFile`) and version details (`VersionInfo*`, `AppVersion`, `AppPublisher`, `AppCopyright`) set in its resources, followed by the installer data.
+`SetupCompiler.Compile` in `setup\Compile\` takes a script, the setup engine to build on, the names defined on the command line and, where the caller gives them, an output folder and file name in place of the script's.  It gives the installer's path, or every error it found and no installer.  It reads the script (section 4) and its languages (section 4.5), then checks the rest before writing anything:
+
+- **Directives.**  `AppName`, `DefaultDirName`, and `AppVersion` or `AppVerName` must be there, as Inno Setup's help requires.
+- **Output.**  `OutputDir` is relative to the script's folder and is `Output` when the script has none; `OutputBaseFilename` is `mysetup` when it has none.  Both are Inno Setup's defaults, from its help.  Inno Setup's `userdocs:` and other prefixes in `OutputDir` are not supported, and `OutputBaseFilename` must be a file name.
+- **Sources.**  A `Source` is relative to the script's folder.  `*` and `?` are taken in its last part only; one in a folder's name is an error.  A file that isn't there, or a wildcard that finds nothing, is an error with the line.  With `recursesubdirs` the folders below are searched too, for a plain name as well, and a file keeps its path below the source's folder under `DestDir`.  `createallsubdirs` also records the folders that hold no file, and is an error without `recursesubdirs`.  Hidden and system files are taken like any other.  A `Source` that takes in the installer being written is an error.
+- **The icon.**  `SetupIconFile` is relative to the script's folder, or in the compiler's folder after `compiler:`, and must be an `.ico` file.  Without it the installer has the engine's own icon.
+- **The engine** must be a Windows program with nothing after its image.
+
+Inno Setup's help doesn't give what a wildcard that finds nothing does, where `recursesubdirs` puts a file, or whether hidden files are taken.  The first is an error here (decided 31 December 2026).  The second was compared with installations Inno Setup made of DVT Reminder and vocabula: the installers made here list the same 466 and 444 files, at the same paths and sizes (31 December 2026).  Neither has a hidden file, so the third is not compared.
+
+Then it writes the installer as a file with `.tmp` after its name beside where it will be, and renames it over any installer already there, so a compile that fails or is cancelled leaves the old one as it was and no part-written file.  The file is a copy of the engine with the icon and version details set in its resources, by Windows' own resource functions, followed by the installer's data (section 7.2).  The resources are set first because that rewrites the end of the program.
+
+| Version detail | From |
+|---|---|
+| File version | `VersionInfoVersion`, up to four numbers; 0.0.0.0 without it |
+| Description | `VersionInfoDescription`; `<AppName> Setup` without it |
+| Company, copyright, product name | `AppPublisher`, `AppCopyright`, `AppName` |
+| Product version | `AppVersion`; the file version without it |
+
+These are Inno Setup's defaults, from its help.  A directive whose value has a constant in it gives an empty detail, as there.
+
+Progress is the bytes of the files compressed so far out of all of them, and is reported from the threads doing the work.  A compile can be cancelled at any point.  The errors are MI701 to MI716 in `ScriptErrors.cs`; one about a directive that is missing has the script's name and no line.
+
+Not built yet: checking `[Code]` (section 4.6), which will stop a compile as the checks above do.
 
 ### 7.2 The setup exe
 
-The installer data starts where the engine's own image ends, which the engine works out from its headers, and begins with a header giving its length and a checksum.  A signature added to the file afterwards therefore doesn't move it.  The data is the script's model, the messages for each language, the `[Code]` text, and the files in one compressed stream.
+The installer's data starts where the engine's own image ends, which the engine works out from the program's headers.  A signature added to the file afterwards goes after the data and doesn't move it.
 
-Compression is Brotli at its highest level with a large window, which is part of .NET and needs no package.  `lzma`, `lzma2` and `lzma2/max` in a script choose nothing.  To measure in the compiler's issue: the size of DVT Reminder's and vocabula's installers against Inno Setup's.  If Brotli is much larger, LZMA needs a package or code of our own, which is decided on the compiler's issue before anything is added.
+| Part | Holds |
+|---|---|
+| Heading, 64 bytes | The mark `MFISETUP`, the layout's version (1), the data's length, the contents list's length, and a SHA-256 |
+| Blocks | The files, end to end in the order of the contents list, cut into blocks of 16 MB, each compressed on its own |
+| Contents list | The script's model with its `[Code]` lines, each language with its texts, every file (its `[Files]` entry, its path under `DestDir`, its size and when it was last changed), the folders `createallsubdirs` records, and each block's two lengths; compressed |
 
-### 7.3 The command line
+The SHA-256 covers everything after the heading and then the heading's own first half, so no byte of the data can change unnoticed.  The engine checks it at every start, before it uses anything (section 5): a program with no mark after its image holds no installer; a mark with a version it doesn't know, a length that doesn't fit the file or a SHA-256 that doesn't match is damaged data.  The lists are written and read by code written for each type, with no reflection.
+
+An installer doesn't record where it was made: the script's files are named relative to the script's folder, or by name alone when they are outside it.
+
+Compression is Brotli at its highest level with its largest window (quality 11, window 24), which is part of .NET and needs no package.  The blocks are compressed in parallel, up to 16 at once, which is why the files are cut into blocks.  `Compression` and `SolidCompression` in a script choose nothing.  Measured with the published engine on a 20-core computer, 31 December 2026:
+
+| | Files | Inno Setup 6.5.4 | Here | Compile |
+|---|---|---|---|---|
+| DVT Reminder 1.5.0 | 466 files, 191.8 MB | 74.75 MB | 76.36 MB (2.2 % larger) | 59 s |
+| vocabula 0.1.12 | 444 files, 165.1 MB | 50.42 MB | 52.26 MB (3.7 % larger) | 62 s |
+
+The files of a `[Files]` entry go in folder by folder, a folder's files before those of the folders in it, each by name.  That put files of a kind together and made both installers 0.9 % smaller than the order of whole paths did; ordering by extension was no better.  One stream with no blocks compresses 1 to 1.5 % smaller again and takes eight minutes; LZMA needs a package or code of our own.  Both were set aside on the compiler's issue (31 December 2026) and can be taken up again without changing a script.  A compile used up to 1.8 GB of memory.  The engine reads all of either installer's data back, files included, in under a second.  A second compile of the same files gave an installer of the same length.
+
+A signed installer was checked by hand with a self-signed test certificate (31 December 2026): the engine finds and reads its data as before, and a byte changed after signing is refused by the engine and fails the signature.
+
+### 7.3 The command line *(planned)*
 
 The release tool these projects use runs `<compiler> <script>` in the script's folder, reads the output, and takes exit code 0 as success and anything else as failure, then looks for the installer the script names.  The command-line compiler does the same job as `ISCC.exe` for that call:
 
@@ -339,13 +389,17 @@ A 56 px top bar (name, menu), the body, and a 30 px status bar (a message screen
 
 `dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo`.  The engine is published with `dotnet publish engine\multifariousInstaller.Engine.csproj -c Release`.
 
-Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; and, *planned*, the Pascal subset; the package written and read back.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
+Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; the compiler and an installer's data (below); and, *planned*, the Pascal subset.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
 
 The sample scripts in `tests\multifariousInstaller.Tests\Scripts\` were written for the tests.  Together they have every feature of sections 4.1 to 4.5, with a sample message file in `Scripts\Messages\`, and a test fails when a directive or a constant is added without a sample.  The real scripts are not in the repository: one test reads every `.iss` file under the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and loads its languages, and is skipped without it, so it never runs on GitHub.
 
 The bundled message files (section 11) are copied beside the tests by the build.  The tests read every one of them, and compare each file's SHA-256 with `BundledFiles.sha256` in the tests project.
 
-The library has `IsAotCompatible` set, which turns the trim and AOT analysers on at every build.  Until the engine uses it, publishing a NativeAOT program that calls the reader is a check made by hand.
+**The compiler's tests** compile the sample script `Scripts\Compile.iss`, and scripts they write, in a folder of their own in the temporary folder, and delete it afterwards.  They add what a repository can't hold: an icon drawn in code, a hidden file and folders with nothing in them.  The tests' own program stands in for the setup engine, since any Windows program can be the front of an installer.  They check every file read back byte for byte, the model and languages of every sample script written and read back, the version details and icon in the installer's resources, data cut short or with a byte changed (refused wherever the cut or the byte is), bytes added after the data as signing adds them, a file longer than two blocks, progress, cancelling, and each error.
+
+One test runs the published engine: it compiles the sample with the engine named in the `MFI_ENGINE` environment variable and runs the result with `/CHECK` (section 9.2), whole, cut short, with a byte changed and with bytes added after it.  It is skipped without the variable, so it doesn't run on GitHub, where the check doesn't publish the engine.
+
+The library has `IsAotCompatible` set, which turns the trim and AOT analysers on at every build.  The engine uses the library to read its data, so publishing the engine compiles that part with NativeAOT.  The script reader and the compiler are not in the engine; publishing a NativeAOT program that calls them is still a check made by hand.
 
 On GitHub the "Build and test" check (`.github\workflows\ci.yml`) builds `multifariousInstaller.sln` in Release with warnings as errors, then runs the unit tests with `-p:TreatWarningsAsErrors=true`.  A change that only touches documents skips both.  The release workflow publishes the engine project alone.
 
@@ -362,7 +416,7 @@ The application:
 | `--language code`, `--zoom 125` | The language and zoom for this run |
 | `--settings file` | Read and write the preferences in that file, not the person's own |
 
-The engine: `/CHECK` loads Windows' controls, makes its window with a button and a progress bar without showing it, and ends with exit code 0, or 1 if any part failed.  It shows the published NativeAOT program starts and can make its interface.
+The engine: `/CHECK` loads Windows' controls, makes its window with a button and a progress bar without showing it, and ends with exit code 0, or 1 if any part failed.  It shows the published NativeAOT program starts and can make its interface.  Run on an installer, it also reads every file in the data through to the end, as an installation will, and ends with 1 if the data is damaged or a file doesn't read back.  It shows nothing.
 
 ## 10. Installations made by Inno Setup
 
@@ -386,7 +440,7 @@ The files are those of Inno Setup 6.5.4, the version the projects compiled with,
 - `tests\multifariousInstaller.Tests\BundledFiles.sha256` has each file's SHA-256 from when it was brought in, and a test compares them (section 9.1).  Bringing in a newer version means replacing the files, that list and the version in `ThirdPartyNotices.txt` together.
 - The copies were compared with an installation of 6.5.4, not with a download from jrsoftware.org.
 
-*Planned:* the engine has no need of these files beside it, because an installer carries its languages' texts in its data (section 7.2), so the engine's project leaves them out when it comes to use the library.
+The engine has no need of these files beside it, because an installer carries its languages' texts in its data (section 7.2), so the engine's project leaves them out of its build output and of what it is published with.
 
 Inno Setup's licence (the `license.txt` installed with 6.5, and the copy on jrsoftware.org read on 30 December 2026) permits use "for any purpose, including commercial applications", alteration and redistribution, provided the notices are kept, the origin is not misrepresented and modified versions are marked.  The request on jrsoftware.org that commercial users buy a licence is about using Inno Setup's own compiler and IDE, and is not a term of `license.txt`.  Not read: the terms of unofficial translations, which are not bundled.
 
@@ -396,4 +450,4 @@ multifariousInstaller itself is under the MIT licence (`LICENSE`), which allows 
 
 - **Antivirus and SmartScreen.**  Inno Setup's setup stub is widely known; this engine is new, so its installers start with no reputation.  Signing the installers is the mitigation, and the first public release made with it should be watched.
 - **Behaviour not written down.**  Inno Setup's documentation doesn't cover every default.  Where a script depends on one, the check is the behaviour of an installer Inno Setup made, on a clean account, recorded in the issue.
-- **The .NET SDK on the build machine.**  SDK 10.0.100 publishes the engine with runtime 10.0.0, which has a known fault in its Brotli decoder (GHSA-p3jp-9v83-76w9, fixed in 10.0.14).  The engine will carry that decoder (section 7.2), so installers for release must be built with an updated SDK.  Until then the build shows warning NU1903.
+- **The .NET SDK on the build machine.**  SDK 10.0.100 publishes the engine with runtime 10.0.0, which has a known fault in its Brotli decoder (GHSA-p3jp-9v83-76w9, fixed in 10.0.14).  The engine carries that decoder (section 7.2), so installers for release must be built with an updated SDK.  Until then the build shows warning NU1903.

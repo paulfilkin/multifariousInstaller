@@ -4,10 +4,15 @@
 
 - The application opens with its top bar, menu (About, Exit) and status bar, in light, dark and high-contrast themes,
   with zoom.  Scripts can't be opened or compiled yet.
-- The setup engine exists as a skeleton published with NativeAOT.  It installs nothing yet.
+- The setup engine is published with NativeAOT.  It finds the installer's data in its own file and checks all of it
+  at every start, and refuses an installer that is cut short or changed.  It installs nothing yet.
+- The setup library compiles a script into one setup exe: the engine with the script's icon and version details,
+  followed by the script, its languages' texts and its files, compressed.  A source file that is missing, a wildcard
+  that finds nothing and a missing `AppName`, `AppVersion` or `DefaultDirName` are errors with the script's line.
+  Only the tests use the compiler yet.
 - The setup library reads a script: the preprocessor, the sections and their parameters, the `[Setup]` directives and
   the constants.  Anything in a script that isn't supported is an error with its file and line, and every error in the
-  script is given, not only the first.  Nothing uses the library yet.
+  script is given, not only the first.
 - Inno Setup's message files are bundled unmodified, from Inno Setup 6.5.4: `Default.isl` and 28 translations, with
   Inno Setup's licence and `ThirdPartyNotices.txt`.  The setup library gives each of a script's languages its texts:
   the bundled files, a message file of the script's own, and the script's `[CustomMessages]`.  A message file is

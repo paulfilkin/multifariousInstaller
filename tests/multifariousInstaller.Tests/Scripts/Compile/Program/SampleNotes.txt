@@ -1,0 +1,2 @@
+This file stands in for the program Sample Notes.
+It is text, so the repository holds no program.

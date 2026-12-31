@@ -25,8 +25,8 @@ multifariousInstaller\            the application: WPF, net10.0-windows
   Ui\UiKit.cs, MessageDialog.cs, AboutWindow.cs            building blocks and windows
   Ui\LanguageManager.cs, Zoom.cs, WindowFit.cs, Shortcuts.cs, ShortcutTable.cs, AppSettings.cs
   Ui\ScreenshotRunner.cs, AccessibilityReport.cs           the checks' pictures and report
-engine\                           the setup engine: NativeAOT, no packages
-  Program.cs                      start; /CHECK
+engine\                           the setup engine: NativeAOT, no packages; uses the setup library
+  Program.cs                      start; its installer's data found and checked; /CHECK
   SelfCheck.cs, Win32.cs          the self-check; Windows functions
 setup\                            the setup library: no UI, no packages, NativeAOT-safe (IsAotCompatible)
   Script\ScriptReader.cs          reads a script into a ScriptModel, or gives every error (TDD 4)
@@ -35,9 +35,16 @@ setup\                            the setup library: no UI, no packages, NativeA
   Script\ScriptErrors.cs          every script error's id and text
   Messages\SetupLanguages.cs      gives a script's languages their texts, or every error (TDD 4.5)
   Messages\MessageFile.cs, Language.cs, LanguageOptions.cs
+  Compile\SetupCompiler.cs        makes an installer from a script, or gives every error (TDD 7.1)
+  Compile\SourceFiles.cs          the files a [Files] entry names
+  Compile\ExeResources.cs, IconFile.cs, VersionResource.cs, Native.cs   the installer's icon and version details
+  Package\InstallerPackage.cs     finds, checks and reads the data in an installer (TDD 7.2)
+  Package\PackageWriter.cs, PackageFormat.cs, ContentsList.cs, PackagedFile.cs, PeImage.cs
   Bundled\                        Inno Setup's Default.isl, translations and licence, unmodified (TDD 11)
 tests\multifariousInstaller.Tests\   unit tests for the library
   Scripts\                        sample scripts written for the tests, and a sample message file
+  Scripts\Compile\                the files the sample script Compile.iss makes an installer from
+  TestInstaller.cs                a folder in the temporary folder for a test that compiles; the stand-in engine
   BundledFiles.sha256             each bundled file's SHA-256
 global.json                       sets the test runner to Microsoft.Testing.Platform
 ThirdPartyNotices.txt             what is bundled, its version and its licence
@@ -46,7 +53,7 @@ Docs\CHANGELOG_multifariousInstaller.md
 Releases\                         installers; untracked
 ```
 
-Planned, not made yet (TDD 3): in `setup\`, the Pascal subset, package and compiler; `cli\` (command-line compiler).
+Planned, not made yet (TDD 3): in `setup\`, the Pascal subset; `cli\` (command-line compiler).
 
 The interface files under `Ui\` came from vocabula and are kept close to it.  A fix to one of them is worth making in both.
 
@@ -66,6 +73,8 @@ dotnet test --project tests\multifariousInstaller.Tests -p:TreatWarningsAsErrors
 
 One test reads real scripts from the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and is skipped without it.  `CLAUDE.local.md` has the value for this computer.  Run the tests with it set before saying a change to the reader is done, and report a skipped test as skipped.
 
+Another test compiles a sample with the published engine and runs the result with `/CHECK`.  It takes the engine's path from the `MFI_ENGINE` environment variable and is skipped without it.  Publish the engine (below) and run the tests with it set before saying a change to the compiler, an installer's data or the engine is done.  The other compiler tests use the tests' own program as the engine, and compile in a folder of their own in the temporary folder.
+
 On GitHub the "Build and test" check builds the solution in Release with warnings as errors, then runs the tests (`.github\workflows\ci.yml`).  That file, `CONTRIBUTING.md` and `Docs\Working with Git.md` are written by Designated Driver from the answers in `.github\designated-driver.json`.  Its Check doesn't notice a project added later: when the projects change, change the answers and those files together, and run `DesignatedDriver.exe --check <folder>` to confirm it finds no difference.  `release.yml` differs on purpose: it publishes the engine project.
 
 The engine, as it goes into installers:
@@ -75,7 +84,7 @@ dotnet publish engine\multifariousInstaller.Engine.csproj -c Release
 engine\bin\Release\net10.0-windows\win-x64\publish\multifariousInstaller.Engine.exe /CHECK
 ```
 
-`/CHECK` ends with exit code 0 when the published engine starts and can make its window.
+`/CHECK` ends with exit code 0 when the published engine starts and can make its window.  Run on an installer, it also reads every file in the installer's data, and ends with 1 if the data is damaged.
 
 The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
 
@@ -104,7 +113,9 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 ## Things that will catch you out
 
 - Publishing the engine fails at the link step with "'vswhere.exe' is not recognized" when Visual Studio's installer folder isn't on `PATH` (seen from the Claude desktop app's shell, 30 December 2026).  Add `C:\Program Files (x86)\Microsoft Visual Studio\Installer` to `PATH` for that command.
-- The engine run with no switch shows a message box and waits for OK.  In a script or a check, run it with `/CHECK`.
+- The engine run with no switch shows a message box and waits for OK, and so does an installer made from it until the wizard exists.  In a script or a check, run either with `/CHECK`.
+- Never compile a real project's script into its own output folder: the installer replaces the one there.  Give the compiler another output folder (`CompileRequest.OutputFolder`).
+- Windows' resource functions rewrite the end of a program, so the compiler sets the icon and version details before it adds the installer's data, never after.
 - A program started from the Claude desktop app's terminal sees a redirected `%AppData%`.  Use `--settings <file>` with a scratch file there, and never write the real settings from it.
 - Inno Setup's help at `jrsoftware.org/ishelp/index.php?topic=<name>` returns an empty frame to a fetch.  The text is at `jrsoftware.org/ishelp/topic_<name>.htm`, for example `topic_setupexitcodes.htm` and `topic_setupcmdline.htm`.
 - `--screenshot` and `--a11y-report` read no settings and write no log.  A run that fails writes `<file>.error.txt` beside the file asked for.
