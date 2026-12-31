@@ -339,8 +339,11 @@ public class InstallTests
         var record = new UninstallRecord
         {
             AppId = "Sample",
+            AppName = "Sample Notes",
             AppFolder = @"C:\Sample Notes",
             AllUsers = true,
+            ChangesAssociations = true,
+            Language = TestRecord.Language(rightToLeft: true),
             Items =
             [
                 new(RecordKind.File, @"C:\Sample Notes\Notes.txt"),
@@ -353,10 +356,24 @@ public class InstallTests
         record.Write(path);
         var read = UninstallRecord.Read(path)!;
 
-        Assert.Equal((record.AppId, record.AppFolder, record.AllUsers), (read.AppId, read.AppFolder, read.AllUsers));
+        Assert.Equal((record.AppId, record.AppName, record.AppFolder, record.AllUsers, record.ChangesAssociations),
+            (read.AppId, read.AppName, read.AppFolder, read.AllUsers, read.ChangesAssociations));
         Assert.Equal(record.Items, read.Items);
 
+        // The language, with the uninstaller's texts.
+        Assert.Equal(record.Language.Name, read.Language.Name);
+        Assert.Equal((record.Language.Options.Name, record.Language.Options.Id, record.Language.Options.CodePage, true),
+            (read.Language.Options.Name, read.Language.Options.Id, read.Language.Options.CodePage, read.Language.Options.RightToLeft));
+        Assert.Equal(record.Language.Options.Fonts.OrderBy(each => each.Key), read.Language.Options.Fonts.OrderBy(each => each.Key));
+        Assert.Equal(record.Language.Messages.OrderBy(each => each.Key), read.Language.Messages.OrderBy(each => each.Key));
+        Assert.Equal("Remove Sample Notes?", read.Text("confirmuninstall"));
+        Assert.Equal("", read.Text("NotOneOfThem"));
+
+        // The same record always makes the same bytes.
         var bytes = File.ReadAllBytes(path);
+        record.Write(path);
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+
         Assert.Null(UninstallRecord.Read(files.Path("None.mfi")));
         Assert.Null(UninstallRecord.Read(files.WriteBytes("Cut.mfi", bytes[..^1])));
         Assert.Null(UninstallRecord.Read(files.WriteBytes("Short.mfi", bytes[..12])));
@@ -366,22 +383,46 @@ public class InstallTests
     }
 
     [Fact]
+    public void ARecordOfAnotherLayout_IsNoRecord()
+    {
+        using var files = TestInstaller.Empty();
+        var path = files.Path("unins000.mfi");
+        new UninstallRecord { AppId = "Sample", AppName = "Sample Notes", AppFolder = @"C:\Sample Notes", AllUsers = false, Language = TestRecord.Language(), Items = [] }
+            .Write(path);
+
+        // The layout's number comes after the mark, and the SHA-256 of everything before it is at the end.
+        var bytes = File.ReadAllBytes(path);
+        Assert.Equal(2, BitConverter.ToInt32(bytes, 8));
+        foreach (var layout in new[] { 1, 3 })
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), layout);
+            System.Security.Cryptography.SHA256.HashData(bytes.AsSpan(0, bytes.Length - 32)).CopyTo(bytes.AsSpan(bytes.Length - 32));
+            Assert.Null(UninstallRecord.Read(files.WriteBytes($"Layout{layout}.mfi", bytes)));
+        }
+    }
+
+    [Fact]
     public void ALaterRecord_AddsToAnEarlierOne_EachThingOnce()
     {
         var earlier = new UninstallRecord
         {
-            AppId = "Sample", AppFolder = @"C:\Old", AllUsers = false,
+            AppId = "Sample", AppName = "Sample Notes", AppFolder = @"C:\Old", AllUsers = false, ChangesAssociations = true, Language = TestRecord.Language(),
             Items = [new(RecordKind.File, @"C:\Old\A.txt"), new(RecordKind.RegistryValue, "Software\\Sample", RegistryRoot.Hkcu, "Name")],
         };
         var later = new UninstallRecord
         {
-            AppId = "Sample", AppFolder = @"C:\New", AllUsers = false,
+            AppId = "Sample", AppName = "Sample Notes 2", AppFolder = @"C:\New", AllUsers = false, Language = TestRecord.Language(rightToLeft: true),
             Items = [new(RecordKind.File, @"c:\old\a.TXT"), new(RecordKind.File, @"C:\New\B.txt"), new(RecordKind.RegistryValue, "software\\sample", RegistryRoot.Hkcu, "NAME")],
         };
 
         var both = later.After(earlier);
 
+        // The later installation's name, folder and language; an association either made is still one to tell
+        // Windows about.
         Assert.Equal(@"C:\New", both.AppFolder);
+        Assert.Equal("Sample Notes 2", both.AppName);
+        Assert.Same(later.Language, both.Language);
+        Assert.True(both.ChangesAssociations);
         Assert.Equal([.. earlier.Items, new RecordItem(RecordKind.File, @"C:\New\B.txt")], both.Items);
         Assert.Same(later, later.After(null));
     }
@@ -776,36 +817,63 @@ public class InstallTests
         using var test = TestInstallation.Sample();
 
         Assert.Equal(InstallRefusal.None, Installer.Refusal(test.Package.Script));
-        Assert.Equal(InstallRefusal.None, Installer.Refusal(test.Request()));
+    }
+
+    // An installation Inno Setup made
+
+    [Fact]
+    public void AnInstallationInnoSetupMade_IsTakenOver()
+    {
+        using var test = TestInstallation.Sample();
+        test.LooksLikeInnoSetups();
+        Assert.True(UninstallEntry.Read(test.Places, "{5D1C7A90-3E42-4B7F-8A16-C0E9D2F4B683}")!.MadeByInnoSetup);
+
+        test.Installed("desktopicon");
+
+        // Inno Setup's record and its uninstaller's texts are gone, and the uninstaller is this setup's.
+        Assert.False(File.Exists(test.App("unins000.dat")));
+        Assert.False(File.Exists(test.App("unins000.msg")));
+        Assert.Equal(PackageState.None, InstallerPackage.Open(test.App("unins000.exe"), out _));
+        Assert.NotEqual("Inno Setup's uninstaller stands here.", File.ReadAllText(test.App("unins000.exe")));
+
+        // One uninstall entry, the same one, with this installation's values.
+        using (var entry = test.Key(EntryKey))
+        {
+            Assert.Equal("Sample Notes version 1.2.3", entry.GetValue("DisplayName"));
+            Assert.Equal("desktopicon", entry.GetValue("Inno Setup: Selected Tasks"));
+        }
+
+        Assert.False(UninstallEntry.Read(test.Places, "{5D1C7A90-3E42-4B7F-8A16-C0E9D2F4B683}")!.MadeByInnoSetup);
+
+        // The record has what this installer installs.  What only the older installation knew about is not in it:
+        // the file stays where it is, and stays when the application is uninstalled (TDD 10).
+        var record = UninstallRecord.Read(test.App("unins000.mfi"))!;
+        Assert.Contains(new RecordItem(RecordKind.File, test.App("Notes.txt")), record.Items);
+        Assert.DoesNotContain(record.Items, item => item.Path.EndsWith("Legacy.txt", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("From the older version.", File.ReadAllText(test.App("Legacy.txt")));
+
+        // Nothing of setup's own working files is left beside the folder.
+        Assert.Equal([test.AppFolder], Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(test.AppFolder)!));
     }
 
     [Fact]
-    public void AnInstallationInnoSetupMade_IsNotInstalledOver()
+    public void ATakeoverThatFails_LeavesInnoSetupsInstallationAsItWas()
     {
-        // In the folder chosen.
-        using var chosen = TestInstallation.Sample();
-        Directory.CreateDirectory(chosen.AppFolder);
-        File.WriteAllText(chosen.App("unins000.dat"), "Inno Setup's record stands here.");
-        var before = chosen.Everything();
+        using var test = TestInstallation.Sample();
+        test.LooksLikeInnoSetups();
 
-        var result = chosen.Install();
+        // This installation's record can't be written: a folder has its name.  That comes after Inno Setup's record
+        // has been set aside and its uninstaller replaced.
+        Directory.CreateDirectory(test.App("unins000.mfi"));
+        var before = test.Everything();
 
-        Assert.Equal((InstallOutcome.Refused, InstallRefusal.InnoSetupInstallation), (result.Outcome, result.Refusal));
-        Assert.Equal(before, chosen.Everything());
+        var result = test.Install();
 
-        // Under the application's uninstall entry, with another folder chosen.
-        using var entered = TestInstallation.Sample();
-        var folder = Path.Combine(entered.Places.Place("elsewhere"), "Sample Notes");
-        Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, "unins000.dat"), "Inno Setup's record stands here.");
-        using (var key = entered.Places.Root(RegistryRoot.Hkcu).CreateSubKey(EntryKey))
-            key.SetValue("Inno Setup: App Path", folder);
-
-        result = entered.Install();
-
-        Assert.Equal((InstallOutcome.Refused, InstallRefusal.InnoSetupInstallation), (result.Outcome, result.Refusal));
-        Assert.True(UninstallEntry.Read(entered.Places, "{5D1C7A90-3E42-4B7F-8A16-C0E9D2F4B683}")!.MadeByInnoSetup);
-        Assert.False(Directory.Exists(entered.AppFolder));
+        Assert.Equal(InstallOutcome.Failed, result.Outcome);
+        Assert.Empty(result.NotUndone);
+        Assert.Equal(before, test.Everything());
+        Assert.Equal("Inno Setup's record stands here.", File.ReadAllText(test.App("unins000.dat")));
+        Assert.Equal("Inno Setup's uninstaller stands here.", File.ReadAllText(test.App("unins000.exe")));
     }
 
     // [Run] and ChangesAssociations

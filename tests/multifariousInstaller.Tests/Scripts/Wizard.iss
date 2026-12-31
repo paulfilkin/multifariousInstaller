@@ -42,6 +42,9 @@ Name: "{group}\Sample Notes"; Filename: "{sys}\notepad.exe"; Parameters: """{app
 Name: "{autodesktop}\Sample Notes"; Filename: "{sys}\notepad.exe"; Parameters: """{app}\Notes.txt"""; Tasks: desktopicon
 
 [Registry]
+; The maker's key goes when the application's key inside it has gone, so it comes first: the uninstaller undoes the
+; last entry first.
+Root: HKCU; Subkey: "Software\Example Works"; Flags: uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Example Works\Sample Notes Wizard"; ValueType: string; ValueName: "InstallFolder"; ValueData: "{app}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Example Works\Sample Notes Wizard"; ValueType: string; ValueName: "Startup"; ValueData: "yes"; Tasks: startup
 Root: HKCU; Subkey: "Software\Example Works\Sample Notes Wizard"; ValueType: string; ValueName: "NoteFiles"; ValueData: "yes"; Tasks: notes

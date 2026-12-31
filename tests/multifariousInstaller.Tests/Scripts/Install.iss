@@ -60,8 +60,10 @@ Name: "{group}\Sample Notes on the web"; Filename: "https://example.com/notes"
 Name: "{group}\Uninstall Sample Notes"; Filename: "{uninstallexe}"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Example Works\Sample Notes"; ValueType: string; ValueName: "InstallFolder"; ValueData: "{app}"; Flags: uninsdeletekey
+; The uninstaller undoes the last entry first, so the maker's key comes before the application's key inside it: it
+; is looked at when the application's key has gone.
 Root: HKCU; Subkey: "Software\Example Works"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Example Works\Sample Notes"; ValueType: string; ValueName: "InstallFolder"; ValueData: "{app}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\SampleNotes.note"; ValueType: string; ValueData: "{cm:NoteType}"; Flags: uninsdeletekey; Tasks: notes
 Root: HKCU; Subkey: "Software\Classes\SampleNotes.note\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Program\SampleNotes.txt"" ""%1"""; Tasks: notes
 Root: HKCU; Subkey: "Software\Classes\.note\OpenWithProgids"; ValueType: string; ValueName: "SampleNotes.note"; ValueData: ""; Flags: uninsdeletevalue; Tasks: notes

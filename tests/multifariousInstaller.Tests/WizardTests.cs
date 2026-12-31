@@ -592,6 +592,8 @@ public class WizardTests
         Assert.Null(line.CheckScale);
         Assert.Null(line.Language);
         Assert.Empty(line.Parameters);
+        Assert.False(line.Silent || line.VerySilent || line.SuppressMessageBoxes);
+        Assert.Null(line.CopyOf);
     }
 
     [Theory]

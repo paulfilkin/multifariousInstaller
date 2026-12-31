@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MultifariousInstaller.Setup.Messages;
 using MultifariousInstaller.Setup.Script;
 
 namespace MultifariousInstaller.Setup.Install;
@@ -47,25 +48,42 @@ public sealed record RecordItem(RecordKind Kind, string Path, RegistryRoot? Root
 }
 
 /// <summary>
-/// An installation's record (TDD 5.3): everything it made, for the uninstaller to remove.  It is the file
-/// <c>unins000.mfi</c> beside <c>unins000.exe</c>.  An upgrade adds to it, so what an earlier version installed and a
-/// later one doesn't is still removed.  Its layout: the mark <c>MFIUNINS</c>, the layout's version, the lines, and a
-/// SHA-256 of all that, so a record that is cut short or changed is never acted on.
+/// An installation's record (TDD 5.3): everything it made, for the uninstaller to remove, and what the uninstaller
+/// shows while it does.  It is the file <c>unins000.mfi</c> beside <c>unins000.exe</c>.  An upgrade adds to it, so
+/// what an earlier version installed and a later one doesn't is still removed.  Its layout: the mark
+/// <c>MFIUNINS</c>, the layout's version, the application, the language with the uninstaller's texts, the lines, and
+/// a SHA-256 of all that, so a record that is cut short or changed is never acted on.
 /// </summary>
 public sealed class UninstallRecord
 {
-    private const int Version = 1;
+    /// <summary>The layout this code writes and reads.  A record of another layout is read as no record.</summary>
+    private const int Version = 2;
+
     private static readonly byte[] Mark = "MFIUNINS"u8.ToArray();
 
     /// <summary>The application's id, which names its uninstall entry (TDD 10).</summary>
     public required string AppId { get; init; }
+
+    /// <summary><c>AppName</c>, which the uninstaller's texts name the application by.</summary>
+    public required string AppName { get; init; }
 
     public required string AppFolder { get; init; }
 
     /// <summary>True for an installation for everyone who uses the computer.</summary>
     public required bool AllUsers { get; init; }
 
+    /// <summary>The script has <c>ChangesAssociations=yes</c>: Windows is told again when the installation goes.</summary>
+    public bool ChangesAssociations { get; init; }
+
+    /// <summary>The language of the installation, with the texts the uninstaller shows
+    /// (<see cref="Uninstaller.Messages"/>) and no others.</summary>
+    public required Language Language { get; init; }
+
     public required IReadOnlyList<RecordItem> Items { get; init; }
+
+    /// <summary>One of the uninstaller's texts with the application's name where the text has <c>%1</c>.  Empty
+    /// for a text the record doesn't have.</summary>
+    public string Text(string id) => Language.Messages.ContainsKey(id) ? Language.Message(id, AppName) : "";
 
     /// <summary>This record with an earlier one's lines before its own, each thing once.</summary>
     public UninstallRecord After(UninstallRecord? earlier)
@@ -78,7 +96,11 @@ public sealed class UninstallRecord
             if (!items.Any(item.Same)) items.Add(item);
         }
 
-        return new UninstallRecord { AppId = AppId, AppFolder = AppFolder, AllUsers = AllUsers, Items = items };
+        return new UninstallRecord
+        {
+            AppId = AppId, AppName = AppName, AppFolder = AppFolder, AllUsers = AllUsers,
+            ChangesAssociations = ChangesAssociations || earlier.ChangesAssociations, Language = Language, Items = items,
+        };
     }
 
     public void Write(string path)
@@ -89,8 +111,19 @@ public sealed class UninstallRecord
             writer.Write(Mark);
             writer.Write(Version);
             writer.Write(AppId);
+            writer.Write(AppName);
             writer.Write(AppFolder);
             writer.Write(AllUsers);
+            writer.Write(ChangesAssociations);
+
+            writer.Write(Language.Name);
+            writer.Write(Language.Options.Name);
+            writer.Write(Language.Options.Id);
+            writer.Write(Language.Options.CodePage);
+            writer.Write(Language.Options.RightToLeft);
+            Write(writer, Language.Options.Fonts);
+            Write(writer, Language.Messages);
+
             writer.Write(Items.Count);
             foreach (var item in Items)
             {
@@ -135,8 +168,21 @@ public sealed class UninstallRecord
             if (reader.ReadInt32() != Version) return null;
 
             var appId = reader.ReadString();
+            var appName = reader.ReadString();
             var appFolder = reader.ReadString();
             var allUsers = reader.ReadBoolean();
+            var associations = reader.ReadBoolean();
+
+            var languageName = reader.ReadString();
+            var options = new LanguageOptions(reader.ReadString(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadBoolean(), ReadTexts(reader));
+            var language = new Language
+            {
+                Name = languageName,
+                Options = options,
+                Messages = ReadTexts(reader),
+                CustomMessages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            };
+
             var count = reader.ReadInt32();
             var items = new List<RecordItem>();
             for (var i = 0; i < count; i++)
@@ -149,11 +195,41 @@ public sealed class UninstallRecord
                 items.Add(new RecordItem(kind, itemPath, root == 0 ? null : (RegistryRoot)(root - 1), name));
             }
 
-            return new UninstallRecord { AppId = appId, AppFolder = appFolder, AllUsers = allUsers, Items = items };
+            return new UninstallRecord
+            {
+                AppId = appId, AppName = appName, AppFolder = appFolder, AllUsers = allUsers,
+                ChangesAssociations = associations, Language = language, Items = items,
+            };
         }
         catch (Exception error) when (error is IOException or FormatException or ArgumentException)
         {
             return null;
         }
+    }
+
+    /// <summary>Texts by name, in the order of their names, so the same texts always make the same bytes.</summary>
+    private static void Write(BinaryWriter writer, IReadOnlyDictionary<string, string> texts)
+    {
+        writer.Write(texts.Count);
+        foreach (var (name, text) in texts.OrderBy(each => each.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            writer.Write(name);
+            writer.Write(text);
+        }
+    }
+
+    private static Dictionary<string, string> ReadTexts(BinaryReader reader)
+    {
+        var count = reader.ReadInt32();
+        if (count < 0) throw new FormatException();
+
+        var texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < count; i++)
+        {
+            var name = reader.ReadString();
+            texts[name] = reader.ReadString();
+        }
+
+        return texts;
     }
 }
