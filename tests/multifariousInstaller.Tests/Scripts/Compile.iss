@@ -8,6 +8,7 @@ AppVersion=1.2.3
 AppPublisher=Example Works
 AppCopyright=Copyright Example Works
 DefaultDirName={autopf}\Sample Notes
+ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=Compile\Output
 OutputBaseFilename=SampleNotesSetup-1.2.3
 SetupIconFile=Compile\Notes.ico

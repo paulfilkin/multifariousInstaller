@@ -1,0 +1,3 @@
+Sample Notes
+
+A file written for the tests: the first file the sample installation installs.

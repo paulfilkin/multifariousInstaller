@@ -21,6 +21,7 @@ multifariousInstaller\            the application: WPF, net10.0-windows
   MainWindow.xaml(.cs)            top bar, body, status bar; zoom; window placement
   Core\Log.cs                     the log, %LocalAppData%\multifariousInstaller\Logs
   Resources\Strings.resx          every interface string
+  Resources\multifariousInstaller.ico   the program's icon (TDD 8.1)
   Ui\ThemeManager.cs, ThemeFonts.cs, Theme.xaml, Themes\   palettes, styles, type
   Ui\UiKit.cs, MessageDialog.cs, AboutWindow.cs            building blocks and windows
   Ui\LanguageManager.cs, Zoom.cs, WindowFit.cs, Shortcuts.cs, ShortcutTable.cs, AppSettings.cs
@@ -40,11 +41,17 @@ setup\                            the setup library: no UI, no packages, NativeA
   Compile\ExeResources.cs, IconFile.cs, VersionResource.cs, Native.cs   the installer's icon and version details
   Package\InstallerPackage.cs     finds, checks and reads the data in an installer (TDD 7.2)
   Package\PackageWriter.cs, PackageFormat.cs, ContentsList.cs, PackagedFile.cs, PeImage.cs
+  Install\Installer.cs            installs from an installer's data, or puts everything back (TDD 5.2)
+  Install\InstallRequest.cs, InstallPlaces.cs, SetupConstants.cs, InstallDefaults.cs
+  Install\Undo.cs, ShellLink.cs, FileVersion.cs, Native.cs   the journal, shortcuts, file versions, Windows functions
+  Install\UninstallEntry.cs, UninstallRecord.cs               the uninstall entry (TDD 10) and unins000.mfi (TDD 5.3)
   Bundled\                        Inno Setup's Default.isl, translations and licence, unmodified (TDD 11)
 tests\multifariousInstaller.Tests\   unit tests for the library
   Scripts\                        sample scripts written for the tests, and a sample message file
   Scripts\Compile\                the files the sample script Compile.iss makes an installer from
+  Scripts\Install\                the files the sample script Install.iss installs
   TestInstaller.cs                a folder in the temporary folder for a test that compiles; the stand-in engine
+  TestInstallation.cs             folders and a registry key of a test's own, for a test that installs
   BundledFiles.sha256             each bundled file's SHA-256
 global.json                       sets the test runner to Microsoft.Testing.Platform
 ThirdPartyNotices.txt             what is bundled, its version and its licence
@@ -74,6 +81,8 @@ dotnet test --project tests\multifariousInstaller.Tests -p:TreatWarningsAsErrors
 One test reads real scripts from the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and is skipped without it.  `CLAUDE.local.md` has the value for this computer.  Run the tests with it set before saying a change to the reader is done, and report a skipped test as skipped.
 
 Another test compiles a sample with the published engine and runs the result with `/CHECK`.  It takes the engine's path from the `MFI_ENGINE` environment variable and is skipped without it.  Publish the engine (below) and run the tests with it set before saying a change to the compiler, an installer's data or the engine is done.  The other compiler tests use the tests' own program as the engine, and compile in a folder of their own in the temporary folder.
+
+The installation tests install into folders under the temporary folder and registry keys under `HKCU\Software\multifariousInstaller.Tests`, and remove both.  They touch nothing of the computer's own.  The installation code is not in the engine yet, so publishing the engine doesn't compile it with NativeAOT: after a change to `setup\Install\`, check it with a NativeAOT program written for the check (TDD 9.1).
 
 On GitHub the "Build and test" check builds the solution in Release with warnings as errors, then runs the tests (`.github\workflows\ci.yml`).  That file, `CONTRIBUTING.md` and `Docs\Working with Git.md` are written by Designated Driver from the answers in `.github\designated-driver.json`.  Its Check doesn't notice a project added later: when the projects change, change the answers and those files together, and run `DesignatedDriver.exe --check <folder>` to confirm it finds no difference.  `release.yml` differs on purpose: it publishes the engine project.
 

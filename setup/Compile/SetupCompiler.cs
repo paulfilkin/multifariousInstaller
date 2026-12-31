@@ -72,6 +72,10 @@ public static class SetupCompiler
         if (script.Directive("AppVersion") is null && script.Directive("AppVerName") is null) errors.Add(ScriptErrors.MissingVersion(script.File));
         if (script.Directive("DefaultDirName") is null) errors.Add(ScriptErrors.MissingDirective(script.File, "DefaultDirName"));
 
+        // Without it Inno Setup installs in 32-bit mode: the 32-bit Program Files and the 32-bit view of the registry.
+        // The setup engine is a 64-bit program and installs in 64-bit mode only (TDD 4.3).
+        if (script.Directive("ArchitecturesInstallIn64BitMode") is null) errors.Add(ScriptErrors.InstallModeNotSupported(script.File));
+
         var output = Output(request, script, errors);
         var icon = Icon(script, compilerFolder, errors);
         var (files, folders) = SourceFiles.Find(script, errors);

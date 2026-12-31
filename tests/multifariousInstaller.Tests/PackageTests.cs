@@ -136,7 +136,7 @@ public class PackageTests
     public void AnInstaller_WithNoFiles_IsStillAnInstaller()
     {
         using var test = TestInstaller.Empty();
-        var script = test.Write("Sample.iss", "[Setup]\r\nAppName=Sample Notes\r\nAppVersion=1.2.3\r\nDefaultDirName={autopf}\\Sample Notes\r\n");
+        var script = test.Write("Sample.iss", "[Setup]\r\nAppName=Sample Notes\r\nAppVersion=1.2.3\r\nDefaultDirName={autopf}\\Sample Notes\r\nArchitecturesInstallIn64BitMode=x64compatible\r\n");
 
         Assert.Equal(PackageState.Good, InstallerPackage.Open(test.Compiled(script), out var package));
         using (package)
@@ -165,6 +165,7 @@ public class PackageTests
             AppName=Sample Notes
             AppVersion=1.2.3
             DefaultDirName={autopf}\Sample Notes
+            ArchitecturesInstallIn64BitMode=x64compatible
 
             [Files]
             Source: "Files\*"; DestDir: "{app}"

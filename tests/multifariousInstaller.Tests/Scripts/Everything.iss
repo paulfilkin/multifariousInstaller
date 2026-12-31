@@ -17,6 +17,7 @@ AppVerName={#AppName} {#AppVersion}
 VersionInfoVersion={#AppVersion}.0
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
+ArchitecturesInstallIn64BitMode=x64compatible
 OutputBaseFilename=SampleNotesSetup-{#AppVersion}
 PrivilegesRequired=lowest
 

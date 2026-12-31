@@ -5,6 +5,7 @@ AppId={{0B6E3C52-7F1A-4E0D-9C3B-5A2D8E4F6A10}
 AppName=Sample Notes
 AppVersion=1.2.3
 DefaultDirName={param:Dir|{autopf}\Sample Notes}
+ArchitecturesInstallIn64BitMode=x64compatible
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

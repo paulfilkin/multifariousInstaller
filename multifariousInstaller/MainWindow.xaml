@@ -9,7 +9,7 @@
         Foreground="{DynamicResource Ink}"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Ideal">
-    <!-- No Icon: the program has no mark of its own yet (TDD 8.1). -->
+    <!-- No Icon: a window without one shows the program's own, which the project file sets (TDD 8.1). -->
     <Grid x:Name="Root" Background="{DynamicResource AppBackground}">
         <Grid.RowDefinitions>
             <RowDefinition Height="56" />

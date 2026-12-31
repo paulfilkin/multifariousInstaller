@@ -220,4 +220,7 @@ internal static class ScriptErrors
 
     public static ScriptError OutputNotWritten(string installer, string reason) =>
         new("MI716", new Origin(installer, 0), $"The installer could not be written. {reason}");
+
+    public static ScriptError InstallModeNotSupported(string file) =>
+        new("MI717", new Origin(file, 0), "[Setup] has no ArchitecturesInstallIn64BitMode, which makes an installer that installs in 32-bit mode. That is not supported. Add ArchitecturesInstallIn64BitMode=x64compatible.");
 }

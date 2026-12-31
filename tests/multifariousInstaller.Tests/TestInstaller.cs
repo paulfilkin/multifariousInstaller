@@ -34,21 +34,27 @@ internal sealed class TestInstaller : IDisposable
     public static TestInstaller Sample()
     {
         var test = new TestInstaller();
-        File.Copy(System.IO.Path.Combine(TestScript.Samples, "Compile.iss"), test.Script);
-
-        var from = System.IO.Path.Combine(TestScript.Samples, "Compile");
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-        {
-            var to = test.Path(System.IO.Path.Combine("Compile", System.IO.Path.GetRelativePath(from, file)));
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
-            File.Copy(file, to);
-        }
+        test.CopySample("Compile");
 
         test.WriteBytes(@"Compile\Notes.ico", TestIcon.File(16, 32));
         File.SetAttributes(test.Write(@"Compile\Program\Hidden.cfg", "colour=teal\r\n"), FileAttributes.Hidden);
         Directory.CreateDirectory(test.Path(@"Compile\Program\Data"));
         Directory.CreateDirectory(test.Path(@"Compile\Program\Help\Drafts\Old"));
         return test;
+    }
+
+    /// <summary>Copies a sample script and the folder of its files, which has the script's name.</summary>
+    public void CopySample(string name)
+    {
+        File.Copy(System.IO.Path.Combine(TestScript.Samples, name + ".iss"), Path(name + ".iss"));
+
+        var from = System.IO.Path.Combine(TestScript.Samples, name);
+        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var to = Path(System.IO.Path.Combine(name, System.IO.Path.GetRelativePath(from, file)));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
+            File.Copy(file, to);
+        }
     }
 
     public string Path(string relative) => System.IO.Path.Combine(Folder, relative);

@@ -41,6 +41,36 @@ internal static class PeImage
         return end <= program.Length ? end : null;
     }
 
+    /// <summary>
+    /// Writes a program's image alone to a file: a setup exe without its installer's data, which is what the
+    /// uninstaller is (TDD 5.3).  The headers' pointer to a signature is cleared, because a signature on the setup
+    /// exe is after the data and is not copied.
+    /// </summary>
+    /// <returns>False when the source isn't a Windows program.</returns>
+    public static bool CopyImage(Stream program, Stream destination)
+    {
+        var end = End(program);
+        if (end is null) return false;
+
+        var image = new byte[end.Value];
+        program.Position = 0;
+        if (program.ReadAtLeast(image, image.Length, throwOnEndOfStream: false) != image.Length) return false;
+
+        // After the 24 bytes End reads comes the optional heading.  Its first two bytes tell a 64-bit program from a
+        // 32-bit one, which have their list of tables at 112 and at 96.  The fifth entry, 8 bytes, is the signature's.
+        var optional = BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(0x3C)) + 24;
+        if (optional + 2 <= image.Length)
+        {
+            var tables = optional + (BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(optional)) == 0x20B ? 112 : 96);
+            var signature = tables + 4 * 8;
+            if (signature + 8 <= image.Length && BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(tables - 4)) > 4)
+                image.AsSpan(signature, 8).Clear();
+        }
+
+        destination.Write(image);
+        return true;
+    }
+
     private static bool Read(Stream stream, long position, Span<byte> buffer)
     {
         if (position < 0 || position > stream.Length - buffer.Length) return false;

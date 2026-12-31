@@ -16,6 +16,7 @@ public class CompilerTests
         AppName=Sample Notes
         AppVersion=1.2.3
         DefaultDirName={autopf}\Sample Notes
+        ArchitecturesInstallIn64BitMode=x64compatible
 
         """;
 
@@ -123,7 +124,7 @@ public class CompilerTests
 
         Assert.Equal("Sample.iss", package.Script.File);
         Assert.Equal(new Origin(@"Parts\Tasks.iss", 2), package.Script.Tasks[0].Origin);
-        Assert.Equal(new Origin("Sample.iss", 8), package.Script.Files[0].Origin);
+        Assert.Equal(new Origin("Sample.iss", 9), package.Script.Files[0].Origin);
 
         // The folder's name is in none of the texts the installer carries.
         var folder = Path.GetFileName(test.Folder);
@@ -177,6 +178,7 @@ public class CompilerTests
             AppName=Sample Notes
             AppVersion={#AppVersion}
             DefaultDirName={autopf}\Sample Notes
+            ArchitecturesInstallIn64BitMode=x64compatible
             OutputBaseFilename=Setup-{#AppVersion}
 
             [Files]
@@ -329,7 +331,7 @@ public class CompilerTests
         var error = test.Error(script);
 
         Assert.Equal("MI701", error.Id);
-        Assert.Equal(new Origin(script, 6), error.Origin);
+        Assert.Equal(new Origin(script, 7), error.Origin);
         Assert.Contains("'Missing.txt'", error.Message);
         Assert.False(Directory.Exists(test.Path("Output")));
     }
@@ -349,7 +351,7 @@ public class CompilerTests
         var error = test.Error(script);
 
         Assert.Equal(id, error.Id);
-        Assert.Equal(6, error.Origin.Line);
+        Assert.Equal(7, error.Origin.Line);
     }
 
     [Fact]
@@ -377,9 +379,11 @@ public class CompilerTests
     }
 
     [Theory]
-    [InlineData("AppVersion=1.2.3\r\nDefaultDirName={autopf}\\Sample Notes", "MI707", "AppName")]
-    [InlineData("AppName=Sample Notes\r\nAppVersion=1.2.3", "MI707", "DefaultDirName")]
-    [InlineData("AppName=Sample Notes\r\nDefaultDirName={autopf}\\Sample Notes", "MI708", "AppVersion")]
+    [InlineData("AppVersion=1.2.3\r\nDefaultDirName={autopf}\\Sample Notes\r\nArchitecturesInstallIn64BitMode=x64compatible", "MI707", "AppName")]
+    [InlineData("AppName=Sample Notes\r\nAppVersion=1.2.3\r\nArchitecturesInstallIn64BitMode=x64compatible", "MI707", "DefaultDirName")]
+    [InlineData("AppName=Sample Notes\r\nDefaultDirName={autopf}\\Sample Notes\r\nArchitecturesInstallIn64BitMode=x64compatible", "MI708", "AppVersion")]
+    // Without it an installer would install in 32-bit mode, which the setup engine doesn't do.
+    [InlineData("AppName=Sample Notes\r\nAppVersion=1.2.3\r\nDefaultDirName={autopf}\\Sample Notes", "MI717", "ArchitecturesInstallIn64BitMode")]
     public void ADirective_AnInstallerNeeds_MustBeThere(string directives, string id, string named)
     {
         using var test = TestInstaller.Empty();
@@ -398,7 +402,7 @@ public class CompilerTests
     {
         using var test = TestInstaller.Empty();
         test.Write("Note.txt", "A note.");
-        var script = test.Write("Sample.iss", "[Setup]\r\nAppName=Sample Notes\r\nAppVerName=Sample Notes 1.2.3\r\nDefaultDirName={autopf}\\Sample Notes\r\n[Files]\r\nSource: \"Note.txt\"; DestDir: \"{app}\"\r\n");
+        var script = test.Write("Sample.iss", "[Setup]\r\nAppName=Sample Notes\r\nAppVerName=Sample Notes 1.2.3\r\nDefaultDirName={autopf}\\Sample Notes\r\nArchitecturesInstallIn64BitMode=x64compatible\r\n[Files]\r\nSource: \"Note.txt\"; DestDir: \"{app}\"\r\n");
 
         Assert.True(File.Exists(test.Compiled(script)));
     }
@@ -412,8 +416,8 @@ public class CompilerTests
         var missing = test.Write("Missing.iss", Setup + "SetupIconFile=None.ico\r\n[Files]\r\nSource: \"Note.txt\"; DestDir: \"{app}\"\r\n");
         var wrong = test.Write("Wrong.iss", Setup + "SetupIconFile=Text.ico\r\n[Files]\r\nSource: \"Note.txt\"; DestDir: \"{app}\"\r\n");
 
-        Assert.Equal(("MI709", 5), (test.Error(missing).Id, test.Error(missing).Origin.Line));
-        Assert.Equal(("MI710", 5), (test.Error(wrong).Id, test.Error(wrong).Origin.Line));
+        Assert.Equal(("MI709", 6), (test.Error(missing).Id, test.Error(missing).Origin.Line));
+        Assert.Equal(("MI710", 6), (test.Error(wrong).Id, test.Error(wrong).Origin.Line));
     }
 
     [Theory]
@@ -428,7 +432,7 @@ public class CompilerTests
         var error = test.Error(script);
 
         Assert.Equal(id, error.Id);
-        Assert.Equal(5, error.Origin.Line);
+        Assert.Equal(6, error.Origin.Line);
     }
 
     [Fact]
@@ -465,7 +469,7 @@ public class CompilerTests
         var result = test.Compile(script, change: request => request with { Engine = test.Path("None.exe") });
 
         Assert.Null(result.Installer);
-        Assert.Equal(["MI601", "MI701", "MI702", "MI707", "MI708", "MI709", "MI713"], result.Errors.Select(error => error.Id).Order());
+        Assert.Equal(["MI601", "MI701", "MI702", "MI707", "MI708", "MI709", "MI713", "MI717"], result.Errors.Select(error => error.Id).Order());
     }
 
     [Fact]
