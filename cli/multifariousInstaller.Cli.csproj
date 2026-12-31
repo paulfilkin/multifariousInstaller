@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The command-line compiler (TDD 7.3): mic.exe, which build and release tools call as they call Inno Setup's.
+       A console program with no packages.  Published with NativeAOT, so it needs no .NET runtime where it runs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>mic</AssemblyName>
+    <RootNamespace>MultifariousInstaller.Cli</RootNamespace>
+    <Product>multifariousInstaller</Product>
+    <AssemblyTitle>multifariousInstaller command-line compiler</AssemblyTitle>
+    <Company>multifarious</Company>
+    <Copyright>© multifarious</Copyright>
+    <Version>0.1.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- NativeAOT (dotnet publish).  It formats nothing by culture: what it prints is English.  PublishAot is set only
+       while publishing, which dotnet publish marks with _IsPublishing: set always, it brings the NativeAOT compiler's
+       package into every build of the tests, which reference this project and treat warnings as errors, and with
+       it that package's warnings (TDD 12).  IsAotCompatible keeps the trim and AOT analysers on at every build. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot Condition="'$(_IsPublishing)' == 'true'">true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- The setup library: the script reader and the compiler.  It brings Inno Setup's message files beside the
+       program, where compiler:Default.isl in a script is looked for (TDD 11). -->
+  <ItemGroup>
+    <ProjectReference Include="..\setup\multifariousInstaller.Setup.csproj" />
+  </ItemGroup>
+
+  <!-- The tests reach the command-line reader and the run. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="multifariousInstaller.Tests" />
+  </ItemGroup>
+
+  <!-- Every installer is a copy of the setup engine, which the program looks for beside itself.  Publishing the
+       program publishes the engine too and puts it there, so one command gives a folder that compiles. -->
+  <PropertyGroup>
+    <EngineProject>..\engine\multifariousInstaller.Engine.csproj</EngineProject>
+    <EnginePublished>..\engine\bin\$(Configuration)\net10.0-windows\win-x64\publish\multifariousInstaller.Engine.exe</EnginePublished>
+  </PropertyGroup>
+
+  <Target Name="PublishTheEngineBesideTheProgram" AfterTargets="Publish">
+    <MSBuild Projects="$(EngineProject)" Targets="Publish" Properties="Configuration=$(Configuration)" />
+    <Copy SourceFiles="$(EnginePublished)" DestinationFolder="$(PublishDir)" />
+  </Target>
+
+</Project>

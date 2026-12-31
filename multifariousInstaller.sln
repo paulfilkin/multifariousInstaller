@@ -17,6 +17,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "multifariousInstaller.Tests", "tests\multifariousInstaller.Tests\multifariousInstaller.Tests.csproj", "{87A99FC1-B4F1-492F-A747-293225E0CD5D}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cli", "cli", "{342A349A-D343-8551-4064-2E2800C39E13}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "multifariousInstaller.Cli", "cli\multifariousInstaller.Cli.csproj", "{11A72027-D9CA-45C4-91CA-D4BC2178CC60}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -75,6 +79,18 @@ Global
 		{87A99FC1-B4F1-492F-A747-293225E0CD5D}.Release|x64.Build.0 = Release|Any CPU
 		{87A99FC1-B4F1-492F-A747-293225E0CD5D}.Release|x86.ActiveCfg = Release|Any CPU
 		{87A99FC1-B4F1-492F-A747-293225E0CD5D}.Release|x86.Build.0 = Release|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Debug|x64.Build.0 = Debug|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Debug|x86.Build.0 = Debug|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Release|x64.ActiveCfg = Release|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Release|x64.Build.0 = Release|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Release|x86.ActiveCfg = Release|Any CPU
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -83,5 +99,6 @@ Global
 		{23065052-B448-469B-9BD9-3485135DFB07} = {D585295F-7994-3649-1065-7AA403C41681}
 		{8BA97E98-2ABD-44D0-A15D-70D7A2DDFBF8} = {8234297F-5141-16AD-017A-2883AE030302}
 		{87A99FC1-B4F1-492F-A747-293225E0CD5D} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{11A72027-D9CA-45C4-91CA-D4BC2178CC60} = {342A349A-D343-8551-4064-2E2800C39E13}
 	EndGlobalSection
 EndGlobal
