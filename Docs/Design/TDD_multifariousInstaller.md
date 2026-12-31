@@ -349,7 +349,7 @@ The script editor, compile and output, on the interface framework vocabula uses.
 
 Fluent controls, then a palette (`Ui/Themes/Light.xaml`, `Dark.xaml`, `HighContrast.xaml`), then the styles (`Ui/Theme.xaml`), put in the application's resources by `ThemeManager`.  Colours are reached only through `DynamicResource`, so a change of theme redraws open windows.  The palette is vocabula's: teal `#0E6E6E` and copper.  While Windows has a contrast theme on, the high-contrast palette is used whatever is chosen.  Type has three roles (`ThemeFonts`): interface, headings, and code for the editor and the output.  Windows are built in code, call `UiKit.Typeface`, `LanguageManager.Prepare` and `ThemeManager.ApplyTitleBar`, and use `MessageDialog`, never Windows' message box.  `WindowFit` keeps a window on its monitor after a move to one with other scaling.
 
-The program has no mark or icon of its own yet.  Vocabula's is not used: it is vocabula's artwork.
+The program's icon is `multifariousInstaller\Resources\multifariousInstaller.ico`, the project's own artwork: a cube of blocks in a roundel with a ribbon round it, in sizes from 16 to 256 pixels.  The project file sets it as the exe's icon, which its windows and the taskbar show.  At 24 pixels and below it is the cube in the roundel alone.  The mark is not drawn in the interface yet (the About window), and the setup engine has no icon.  Vocabula's is not used: it is vocabula's artwork.
 
 ### 8.2 Language
 

@@ -21,6 +21,7 @@ multifariousInstaller\            the application: WPF, net10.0-windows
   MainWindow.xaml(.cs)            top bar, body, status bar; zoom; window placement
   Core\Log.cs                     the log, %LocalAppData%\multifariousInstaller\Logs
   Resources\Strings.resx          every interface string
+  Resources\multifariousInstaller.ico   the program's icon (TDD 8.1)
   Ui\ThemeManager.cs, ThemeFonts.cs, Theme.xaml, Themes\   palettes, styles, type
   Ui\UiKit.cs, MessageDialog.cs, AboutWindow.cs            building blocks and windows
   Ui\LanguageManager.cs, Zoom.cs, WindowFit.cs, Shortcuts.cs, ShortcutTable.cs, AppSettings.cs

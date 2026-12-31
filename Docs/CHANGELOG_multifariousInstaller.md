@@ -4,6 +4,7 @@
 
 - The application opens with its top bar, menu (About, Exit) and status bar, in light, dark and high-contrast themes,
   with zoom.  Scripts can't be opened or compiled yet.
+- The application has an icon of its own: a cube of blocks in a roundel with a ribbon round it.
 - The setup engine is published with NativeAOT.  It finds the installer's data in its own file and checks all of it
   at every start, and refuses an installer that is cut short or changed.  It installs nothing yet.
 - The setup library compiles a script into one setup exe: the engine with the script's icon and version details,

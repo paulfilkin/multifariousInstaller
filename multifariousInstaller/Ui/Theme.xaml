@@ -51,7 +51,8 @@
     <!-- A figure with open arms: Accessibility. -->
     <Geometry x:Key="I.Accessibility">M12,6.5 A1.5,1.5 0 1 0 12,3.5 A1.5,1.5 0 1 0 12,6.5 M5,9 L12,10 L19,9 M12,10 V14.5 M12,14.5 L9,20.5 M12,14.5 L15,20.5</Geometry>
 
-    <!-- The program has no mark of its own yet (TDD 8.1); when it has, its drawings go here. -->
+    <!-- The program's mark is its icon so far, and is not drawn in the interface yet (TDD 8.1); when it is, its
+         drawings go here. -->
 
     <!-- Text -->
     <Style x:Key="H1" TargetType="TextBlock">
