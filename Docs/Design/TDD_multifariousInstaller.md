@@ -29,20 +29,21 @@ Inno Setup features the scripts don't use: `[Types]`, `[Components]`, `[Dirs]`, 
 | Packages | None in the application, the engine or the library.  The tests project has three (section 9.1) |
 | Targets | Windows 10 and 11, x64 (and ARM64 through Windows' x64 emulation) |
 
-The engine is published with NativeAOT so an installer needs no .NET runtime on the computer it runs on.  With the library's reader of an installer's data it publishes at 1.9 MB (31 December 2026; 0.75 MB before it); the working estimate for the finished engine is 3 MB.  The engine has its own manifest: common controls version 6, per-monitor DPI awareness, long paths, and `asInvoker` (section 5.4).
+The engine is published with NativeAOT so an installer needs no .NET runtime on the computer it runs on.  With the wizard and the installation code it publishes at 3.1 MB (31 December 2026; 1.9 MB with the reader of an installer's data alone, 0.75 MB before that).  The working estimate for the finished engine was 3 MB, and the uninstaller, silent installation and the Pascal subset are still to come.  The engine has its own manifest: common controls version 6, per-monitor DPI awareness, long paths, and `asInvoker` (section 5.4).
 
 ## 3. Repository layout
 
 ```
 multifariousInstaller.sln
 multifariousInstaller\      the application (WPF)                         exists
-engine\                     the setup engine (NativeAOT)                  reads its data; installs nothing yet
+engine\                     the setup engine (NativeAOT)                  the wizard installs; no silent installation or uninstaller yet
 setup\                      the setup library; no UI
   Script\                   script reader and model                       exists
   Messages\                 message files and a script's languages        exists
   Compile\                  the compiler (section 7.1)                    exists
   Package\                  an installer's data (section 7.2)             exists
-  Install\                  installing from the data (section 5.2)        exists; the engine doesn't call it yet
+  Install\                  installing from the data (section 5.2)        exists
+  Wizard\                   the wizard's pages, texts and checks (5.1)    exists
   Bundled\                  Inno Setup's message files (section 11)       exists
                             Pascal subset                                 planned
 cli\                        the command-line compiler                     planned
@@ -141,7 +142,9 @@ A language is a `.isl` file: `[LangOptions]`, `[Messages]` and `[CustomMessages]
 
 **Not supported, and errors:** `[Messages]` and `[LangOptions]` in a script, and several files in one `MessagesFile`.  No script has them.
 
-**Planned, with the wizard (section 5.1):** setup's language is `/LANG`, else the language dialog when `ShowLanguageDialog=yes`, else the one matching Windows' display language, else the first in `[Languages]`.
+**Setup's language** (`SetupLanguage.Choose` in `setup\Wizard\`).  The language `/LANG=name` names, by its `[Languages]` name, and then nothing is asked.  Otherwise the earlier installation's language, else the one matching Windows' display language, else the first in `[Languages]`.  A language matches when its `LanguageID` is Windows' language identifier, or, where none is, when it is the same language for another country (the identifier's low ten bits).  Inno Setup's help gives the first of those and not the second, which is an assumption.
+
+The language dialog is shown when the installer has more than one language, `/LANG` named none of them, and `ShowLanguageDialog` is `yes`, Inno Setup's default, or `auto` with no language matching Windows'.  Its list starts on the language chosen above and names each language in itself (`LanguageName`); its own texts are in the language matching Windows', which an earlier installation's language doesn't change.  Cancel ends setup with exit code 2.  A `/LANG` name that is none of the installer's languages is passed over for now: whether that is a bad switch value (section 6.4) is settled with silent installation.
 
 ### 4.6 `[Code]`: the Pascal subset *(planned)*
 
@@ -155,19 +158,60 @@ Fifteen scripts have `[Code]`.  An interpreter runs it; there is no compile to n
 
 A name the interpreter doesn't know is a compile error with its line, not a failure during an installation.  DVT Reminder's script is the hardest and is the acceptance test for this section.
 
-## 5. The setup engine *(reads its data; 5.2 is in the library and not called yet; 5.1, 5.3 and 5.4 planned)*
+## 5. The setup engine *(5.1 exists; 5.2 exists apart from `[Code]`, `AppMutex` and `CloseApplications`; 5.3 and 5.4 planned)*
 
 One program is the setup, and a copy of it in the installation folder is the uninstaller.  At every start it looks in its own file for an installer's data and checks all of it (section 7.2):
 
-- no data: it reports that it holds no installer and ends with exit code 1;
+- no data: it reports that it holds no installer and ends with exit code 1.  Beside an installation's record (`unins000.mfi`) the copy is that installation's uninstaller: until section 5.3 is built it reports that it can't uninstall yet, and that the application's folder and shortcuts can be deleted by hand, and ends with exit code 1;
 - data that is cut short or changed: it reports that the installer is damaged and should be downloaded again, and ends with exit code 1;
-- good data: until the wizard is built, it names the application and its version, reports that this version can't install yet, and ends with exit code 1.
+- good data: setup starts (section 5.1).
 
-Those three texts are English and the engine's own, because they are needed where there is no data to take a text from.  `/CHECK` is its self-check (section 9.2).
+The engine's own texts are English, in `engine\EngineTexts.cs`.  Those for no data and damaged data are needed where there is no data to take a text from.  The others are there until the part each names is built, and go with the work that builds it: why setup won't install from an installer (section 5.1), and the uninstaller's.  Everything else the engine shows comes from the language's messages.  `/CHECK` and `/CHECKPAGES` are for checking (section 9.2).
 
 ### 5.1 The wizard
 
-Pages, in order, each shown only where the script calls for it: language dialog, Welcome, Select Destination Location, Select Start Menu Folder, Select Additional Tasks, Ready to Install, Preparing to Install, Installing, Finished (with the `postinstall` entries of `[Run]` as tick boxes).  The pages are a native window with Windows' own controls, so they scale per monitor, mirror for right-to-left languages and are read by screen readers without extra work.  The header takes the application's palette (the teal top bar); the controls keep Windows' own colours, which follow a contrast theme.  All text comes from the language's messages.
+Pages, in order, each shown only where the script calls for it: language dialog, Welcome, Select Destination Location, Select Start Menu Folder, Select Additional Tasks, Ready to Install, Preparing to Install, Installing, Finished (with the `postinstall` entries of `[Run]` as tick boxes).  The pages are a native window with Windows' own controls, so they scale per monitor, mirror for right-to-left languages and are read by screen readers without extra work.  The header takes the application's palette (the top bar's dark teal, `#132322`, with its text colours); the controls keep Windows' own colours, which follow a contrast theme, and with a contrast theme on the header takes Windows' colours too.  All text comes from the language's messages.
+
+**Two halves.**  What each page shows, checks and asks is in the library, `setup\Wizard\`, where the unit tests reach it: the pages a script calls for (`WizardPages`), setup's language (`SetupLanguage`, section 4.5), the texts with the application's name in them (`WizardTexts`), what the person has chosen and the Ready page's list (`WizardChoices`), the checks of a folder and a Start menu folder's name (`DestinationFolder`, `StartMenuFolder`), the command line (`SetupCommandLine`), and what stops setup before it shows anything (`SetupStart`).  The window is the engine's, `engine\Ui\`: `WizardWindow`, `LanguageDialog`, and under them `Windows` (the window classes and the message loop), `Look` (fonts, colours and sizes at one scale), `ScrollPanel` and `FolderPicker`.
+
+**Before anything is shown.**  Setup won't install, and ends with exit code 1 after naming the application and the reason:
+
+- from a script with `[Code]` or a `Check` (section 5.2);
+- from a script that is not `PrivilegesRequired=lowest`, until section 5.4 is built.  Inno Setup's default is `admin`, so a script without the directive is refused too;
+- over an installation Inno Setup made (section 10), found by the application's uninstall entry.  The same is found, and reported, at the Select Destination Location page when the folder chosen holds one.
+
+Then the language (section 4.5), then the pages.
+
+**Which pages** (Inno Setup's help, Wizard Pages, read 31 December 2026, with its defaults for a directive that isn't set):
+
+| Page | Shown |
+|---|---|
+| Welcome | Only with `DisableWelcomePage=no` |
+| Select Destination Location | Unless `DisableDirPage=yes`.  `auto`, the default, hides it when there is an earlier installation and `UsePreviousAppDir` is not `no` |
+| Select Start Menu Folder | When the script has `[Icons]`, unless `DisableProgramGroupPage=yes`.  `auto`, the default, hides it when the earlier installation recorded a Start menu folder |
+| Select Additional Tasks | When the script has `[Tasks]` |
+| Ready to Install | Always |
+| Preparing to Install | Passed through: setup stops at it only for `CloseApplications` and `[Code]`, which are not built |
+| Installing, Finished | Always |
+
+**The pages.**
+
+- *Select Destination Location.*  The folder is the earlier installation's or the script's (`InstallDefaults`).  Browse is Windows' own folder picker, where a path can be typed or pasted, and the last part of `DefaultDirName` is added to the folder chosen.  Next refuses a path that is not a drive or a share and a folder, is longer than 240 characters, or has a name Windows can't use, each with its own message; it asks before using a folder that is there already, unless it is the earlier installation's; and it asks when the drive has less room than the files need.  The room needed is the size of the files in the installer, shown in megabytes, or gigabytes from 1 GB, to one decimal place with a full stop, whatever the language.
+- *Select Start Menu Folder.*  A name, which can have backslashes for a folder inside another.  Browse opens at the Start menu's programs folder and takes a folder under it.  With `AllowNoIcons=yes` there is a "Don't create a Start Menu folder" box.  The characters a name can't have are taken to be a file name's, which the message lists; Inno Setup's help doesn't give them.
+- *Select Additional Tasks.*  Tick boxes in the script's order, entries one after another with the same `GroupDescription` under one heading, in a panel that scrolls when they don't fit.  The earlier installation's tasks are the starting ticks (section 5.2).
+- *Ready to Install.*  The folder (unless `DisableDirPage=yes`), the Start menu folder (when one will be made, unless `DisableProgramGroupPage=yes`) and the ticked tasks under their headings, in a read-only box.
+- *Installing.*  The status, the file being written and a progress bar, from `IInstallEvents`.  The installation runs on a thread of its own and the window stays live.  Cancel asks first, and the installation goes on until the answer; a cancelled or failed installation is undone (section 5.2), and what could not be put back is listed.  A file that can't be replaced is asked about with Windows' own Abort, Retry and Ignore box: Retry tries again, Ignore leaves the file out, Abort cancels.  Those three button names are Windows', in Windows' language and not setup's.
+- *Finished.*  A tick box for each `postinstall` entry of `[Run]`, ticked.  Finish starts the ticked ones.  Closing the window any other way starts none.
+
+Cancel, Escape and the close button ask before leaving, with Inno Setup's own question, on every page before Installing.
+
+**Keyboard and screen readers.**  Tab takes the page's controls in the order a person reads them, then Back, Next and Cancel; Enter is Next unless the keyboard is on another button; Escape is Cancel; a key marked in a text works with Alt.  Each page puts the keyboard on its first control.  A box is named for a screen reader by the text before it, which is Windows' own rule, and `/CHECKPAGES` lists what each control is named (section 9.2).
+
+**Scale.**  Sizes are worked out from the monitor's scale when the window is made and again when it moves to a monitor with another scale.  The font is the language's `DialogFontName` and `DialogFontSize` where its `[LangOptions]` sets them, and Segoe UI at 9 points otherwise.  The icon in the header and the title bar is the setup exe's own (`SetupIconFile`), and is left out of the header when the script names none.
+
+**Exit codes** are section 6.4's: 0 after Finish, 2 for a cancel before Installing (the language dialog's Cancel included), 5 for a cancel while installing, 4 for a failure while installing, 1 where setup would not start.
+
+**Not built.**  A licence, information or user details page, a password, and `[Types]` and `[Components]` with their pages: no script uses them, and the reader refuses a script that does (section 4).  The reader also refuses `DisableReadyPage`, `DisableFinishedPage`, `ExtraDiskSpaceRequired`, `DirExistsWarning`, `AppendDefaultDirName`, `AppendDefaultGroupName`, `UsePreviousLanguage` and `LanguageDetectionMethod`, which no script sets; the wizard does what Inno Setup does when each is left out.  `WizardStyle` is read and changes nothing, since the wizard has one look.  `MinVersion` and `ArchitecturesAllowed` are read and not yet checked when setup starts.  Nothing restarts Windows at the end.
 
 ### 5.2 Installing
 
@@ -180,7 +224,7 @@ Pages, in order, each shown only where the script calls for it: language dialog,
 
 A failure part-way rolls back what this run did.
 
-**What exists.**  `Installer.Run` in `setup\Install\` does step 4 and the `[Run]` entries of step 5.  It has no window: it takes an installer's data, the folder, the Start menu folder's name, the ticked tasks and the language, and tells its caller what it is doing through `IInstallEvents` (the status text, the file, the bytes written out of all of them).  The wizard and a silent installation will both call it; nothing in the engine does yet.  The `[Code]` events, the `AppMutex` check and `CloseApplications` are not built.
+**What exists.**  `Installer.Run` in `setup\Install\` does step 4 and the `[Run]` entries of step 5.  It has no window: it takes an installer's data, the folder, the Start menu folder's name, the ticked tasks and the language, and tells its caller what it is doing through `IInstallEvents` (the status text, the file, the bytes written out of all of them).  The wizard calls it (section 5.1), and a silent installation will.  The `[Code]` events, the `AppMutex` check and `CloseApplications` are not built.
 
 - **Where things go.**  The installation reaches Windows' folders and registry only through `IInstallPlaces`.  `WindowsPlaces` gives Windows' own, with the 64-bit view of the registry.  The `auto` constants are the `common` ones in an installation for all users and the `user` ones otherwise; one person has a single Program Files (`{userpf}`) and Common Files (`{usercf}`), whatever number follows `autopf` or `autocf`.  `{tmp}` is a folder of setup's own in the temporary folder, made when a script first asks for it and removed when setup ends.
 - **The order** is Inno Setup's, from its help: `[InstallDelete]`, the folders, the files, the shortcuts, the registry, then the uninstall entry, the uninstaller and its record (section 5.3), then `[Run]` and `ChangesAssociations`.
@@ -241,6 +285,8 @@ An unknown switch is not an error.  `/LOADINF`, `/SAVEINF`, `/TYPE`, `/COMPONENT
 
 The table is Inno Setup's own list, from its help (Setup Command Line Parameters, read 30 December 2026).
 
+**What exists.**  `SetupCommandLine` in `setup\Wizard\` reads `/LANG` (section 4.5) and keeps every `/Name=value` for `{param:Name|default}`.  The other switches are passed over until this section is built.
+
 ### 6.2 What a silent installation does
 
 - It takes the defaults a person would get by pressing Next: the remembered folder and tasks on an upgrade, the script's defaults otherwise, then the switches.
@@ -265,15 +311,15 @@ Where setup closed a running copy it starts the new one at the end, in a silent 
 | Code | Meaning |
 |---|---|
 | 0 | Installed |
-| 1 | Setup could not start: no installer data, installer data that is damaged (section 7.2), a bad switch value, `InitializeSetup` returned False, or `AppMutex` found a running copy in a silent installation |
-| 2 | Cancelled in the wizard before installing began |
+| 1 | Setup could not start: no installer data, installer data that is damaged (section 7.2), an installer setup won't install from yet (section 5.1), a bad switch value, `InitializeSetup` returned False, or `AppMutex` found a running copy in a silent installation |
+| 2 | Cancelled in the language dialog, or in the wizard before installing began |
 | 3 | A fatal error while preparing to move to the next phase |
 | 4 | A fatal error while installing |
 | 5 | Cancelled while installing, or Abort chosen at an Abort/Retry question |
 | 7 | Preparing to Install found the installation can't go ahead |
 | 8 | As 7, and Windows must be restarted first |
 
-These are Inno Setup's, from its help (Setup Exit Codes, read 30 December 2026).  Its code 6, ended by the debugger, has no use here.  Any code but 0 means setup did not finish, and a caller should treat a code it doesn't know that way.  The reasons given for code 1 beyond "could not start" are from DVT Reminder's design and are confirmed against an Inno Setup-made installer when this is built.
+These are Inno Setup's, from its help (Setup Exit Codes, read 30 December 2026).  Its code 6, ended by the debugger, has no use here.  The wizard gives 0, 1, 2, 4 and 5 (`SetupExit` in `setup\Wizard\`); 3, 7 and 8 come with the parts that can end that way.  Any code but 0 means setup did not finish, and a caller should treat a code it doesn't know that way.  The reasons given for code 1 beyond "could not start" are from DVT Reminder's design and are confirmed against an Inno Setup-made installer when this is built.
 
 DVT Reminder's IT deployment guide gives 3 as "Fatal error during install" and 4 as "Install not possible (e.g. architecture mismatch)".  That doesn't match Inno Setup's help: a fatal error while installing is 4, and an installation that can't go ahead is 1 or 7.  The guide is DVT Reminder's to correct.
 
@@ -407,7 +453,7 @@ A 56 px top bar (name, menu), the body, and a 30 px status bar (a message screen
 
 `dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo`.  The engine is published with `dotnet publish engine\multifariousInstaller.Engine.csproj -c Release`.
 
-Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; the compiler and an installer's data (below); installing (below); and, *planned*, the Pascal subset.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
+Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; the compiler and an installer's data (below); installing (below); the wizard's pages, texts and checks (below); and, *planned*, the Pascal subset.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
 
 The sample scripts in `tests\multifariousInstaller.Tests\Scripts\` were written for the tests.  Together they have every feature of sections 4.1 to 4.5, with a sample message file in `Scripts\Messages\`, and a test fails when a directive or a constant is added without a sample.  The real scripts are not in the repository: one test reads every `.iss` file under the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and loads its languages, and is skipped without it, so it never runs on GitHub.
 
@@ -415,11 +461,13 @@ The bundled message files (section 11) are copied beside the tests by the build.
 
 **The compiler's tests** compile the sample script `Scripts\Compile.iss`, and scripts they write, in a folder of their own in the temporary folder, and delete it afterwards.  They add what a repository can't hold: an icon drawn in code, a hidden file and folders with nothing in them.  The tests' own program stands in for the setup engine, since any Windows program can be the front of an installer.  They check every file read back byte for byte, the model and languages of every sample script written and read back, the version details and icon in the installer's resources, data cut short or with a byte changed (refused wherever the cut or the byte is), bytes added after the data as signing adds them, a file longer than two blocks, progress, cancelling, and each error.
 
-One test runs the published engine: it compiles the sample with the engine named in the `MFI_ENGINE` environment variable and runs the result with `/CHECK` (section 9.2), whole, cut short, with a byte changed and with bytes added after it.  It is skipped without the variable, so it doesn't run on GitHub, where the check doesn't publish the engine.
+Two tests run the published engine, named in the `MFI_ENGINE` environment variable.  One compiles the sample with it and runs the result with `/CHECK` (section 9.2), whole, cut short, with a byte changed and with bytes added after it.  The other compiles the sample `Scripts\Wizard.iss` with it and runs the result with `/CHECKPAGES` in English at 100 % and 150 %, Dutch, and Arabic at 100 % and 150 %: it checks that there is a picture of the language dialog and of every page, as wide as the wizard at that scale, that no control Tab stops at is without a name, and, in English, the texts of the list.  With `MFI_PAGES` naming a folder, the pictures, the lists and the installer are kept there to look at.  Both are skipped without `MFI_ENGINE`, so they don't run on GitHub, where the check doesn't publish the engine.
+
+**The wizard's tests** take the library's half of the wizard (section 5.1) with plain values: the pages a script calls for with and without an earlier installation, the language from `/LANG`, an earlier installation and Windows' language, the texts, the choices and the Ready page's list, each thing wrong with a folder or a Start menu folder's name, the two questions, the refusals, the exit codes and the command line.  One compiles `Scripts\Wizard.iss`, installs what the choices ask for into the test's own places, and checks what a second run starts from.  The window itself is the engine's, and is checked by the pictures and lists above and by hand.
 
 **The installation's tests** install the sample script `Scripts\Install.iss`, and scripts they write, with the real code and nothing of the computer's touched: every constant's folder is a folder under the test's own in the temporary folder, and `HKCU` and `HKLM` are keys under `HKCU\Software\multifariousInstaller.Tests`, removed when the test ends.  The files are real files, the shortcuts real shortcuts read back with the shell link object, and the registry the real registry.  No `[Run]` program is started: the test takes the request to start one.  They check the files byte for byte with their dates, the shortcuts and registry entries with and without their tasks, the uninstall entry's values, the uninstaller and the record, what a second installation finds of the first, `[InstallDelete]`, the version rules with programs given version details for the test, a file in use and a read-only file with each answer, that a cancelled or failed installation leaves everything as it was (alone, and over an earlier installation), each refusal, a silent installation's `[Run]`, an installation for all users, and Windows' own folders.
 
-The library has `IsAotCompatible` set, which turns the trim and AOT analysers on at every build.  The engine uses the library to read its data, so publishing the engine compiles that part with NativeAOT.  The script reader, the compiler and the installation code are not in the engine; publishing a NativeAOT program that calls them is still a check made by hand.  For the installation code it was made on 31 December 2026, with a program written for it and the engine's own settings: the sample compiled, installed, undone and read back, the shortcuts made, Windows' folders asked for and a program started, with no trim or AOT warning.  It found one fault the unit tests could not: Windows' words for an error were not reached, so a person would have seen .NET's name for it.
+The library has `IsAotCompatible` set, which turns the trim and AOT analysers on at every build.  The engine uses the library to read its data, for the wizard and to install, so publishing the engine compiles those parts with NativeAOT, and it must publish with no trim or AOT warning.  The script reader and the compiler are not in the engine; publishing a NativeAOT program that calls them is still a check made by hand.  For the installation code, before the engine called it, that check was made on 31 December 2026, with a program written for it and the engine's own settings: the sample compiled, installed, undone and read back, the shortcuts made, Windows' folders asked for and a program started, with no trim or AOT warning.  It found one fault the unit tests could not: Windows' words for an error were not reached, so a person would have seen .NET's name for it.
 
 On GitHub the "Build and test" check (`.github\workflows\ci.yml`) builds `multifariousInstaller.sln` in Release with warnings as errors, then runs the unit tests with `-p:TreatWarningsAsErrors=true`.  A change that only touches documents skips both.  The release workflow publishes the engine project alone.
 
@@ -436,7 +484,19 @@ The application:
 | `--language code`, `--zoom 125` | The language and zoom for this run |
 | `--settings file` | Read and write the preferences in that file, not the person's own |
 
-The engine: `/CHECK` loads Windows' controls, makes its window with a button and a progress bar without showing it, and ends with exit code 0, or 1 if any part failed.  It shows the published NativeAOT program starts and can make its interface.  Run on an installer, it also reads every file in the data through to the end, as an installation will, and ends with 1 if the data is damaged or a file doesn't read back.  It shows nothing.
+The engine: `/CHECK` loads Windows' controls, makes its window with a button and a progress bar without showing it, and ends with exit code 0, or 1 if any part failed.  It shows the published NativeAOT program starts and can make its interface.  Run on an installer, it also reads every file in the data through to the end, as an installation does, and ends with 1 if the data is damaged or a file doesn't read back.  It shows nothing.
+
+An installer, for its pages:
+
+| Switch | Effect |
+|---|---|
+| `/CHECKPAGES="folder"` | Make the language dialog (when the installer has more than one language) and every page the wizard has, whatever the script would hide, as a first installation shows them.  Save a picture of each in the folder, `00-language.png` to `07-finished.png`, and `pages.txt`.  Install nothing, and end with exit code 0, or 1 if anything could not be saved |
+| `/LANG=name` | The language of the pages |
+| `/CHECKSCALE=150` | Draw at this scale in per cent, 100 to 500, whatever the monitor's.  The title bar stays at the monitor's own |
+
+The windows are shown behind the others and never take the keyboard.  Installing is shown part-way, and Finished with the script's `postinstall` entries.  `pages.txt` lists each window's controls in the order Tab takes and a screen reader reads: what each is, the name a screen reader is given, the key marked in its text, whether it is ticked, whether Tab stops at it, and what a box holds.  A control Tab stops at with no name is marked `NO NAME`, and the last line counts them.  The Select Destination Location page shows a folder in the profile of whoever ran the check, so a picture or list is looked at before it goes anywhere public.
+
+The picture is Windows' own drawing of the window (`PrintWindow`), written as a PNG by the engine's own code, since the engine has no imaging library.  Windows draws a right-to-left window into the picture the other way round, so its rows are turned back.
 
 ## 10. Installations made by Inno Setup
 

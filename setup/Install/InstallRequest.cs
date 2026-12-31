@@ -132,6 +132,10 @@ public enum InstallRefusal
     /// <summary>The installation folder holds an installation Inno Setup made, which the uninstaller can't take
     /// over yet (TDD 10).</summary>
     InnoSetupInstallation,
+
+    /// <summary>The script installs for all users, and setup can't ask for administrator rights yet (TDD 5.4).
+    /// Setup gives this before it starts; an installation itself goes wherever its places are.</summary>
+    Privileges,
 }
 
 /// <summary>What an installation gave.</summary>
