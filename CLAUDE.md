@@ -27,8 +27,14 @@ multifariousInstaller\            the application: WPF, net10.0-windows
   Ui\LanguageManager.cs, Zoom.cs, WindowFit.cs, Shortcuts.cs, ShortcutTable.cs, AppSettings.cs
   Ui\ScreenshotRunner.cs, AccessibilityReport.cs           the checks' pictures and report
 engine\                           the setup engine: NativeAOT, no packages; uses the setup library
-  Program.cs                      start; its installer's data found and checked; /CHECK
-  SelfCheck.cs, Win32.cs          the self-check; Windows functions
+  Program.cs                      start; its installer's data found and checked; the language; the wizard
+  EngineTexts.cs                  the engine's own texts, in English (TDD 5)
+  SelfCheck.cs, Win32.cs          the self-check (/CHECK); Windows functions
+  Ui\WizardWindow.cs              the wizard: header, a page's controls, buttons; the installation's thread (TDD 5.1)
+  Ui\LanguageDialog.cs            the language dialog
+  Ui\Windows.cs, Look.cs          window classes, message loop, controls; fonts, colours and sizes at one scale
+  Ui\ScrollPanel.cs, FolderPicker.cs   the tasks' scrolling panel; Windows' folder picker
+  Ui\PagePictures.cs, Picture.cs  /CHECKPAGES: each page's picture and pages.txt; a window as a PNG (TDD 9.2)
 setup\                            the setup library: no UI, no packages, NativeAOT-safe (IsAotCompatible)
   Script\ScriptReader.cs          reads a script into a ScriptModel, or gives every error (TDD 4)
   Script\Preprocessor.cs, ParameterLine.cs, SetupDirectives.cs, Constants.cs, Condition.cs
@@ -45,11 +51,15 @@ setup\                            the setup library: no UI, no packages, NativeA
   Install\InstallRequest.cs, InstallPlaces.cs, SetupConstants.cs, InstallDefaults.cs
   Install\Undo.cs, ShellLink.cs, FileVersion.cs, Native.cs   the journal, shortcuts, file versions, Windows functions
   Install\UninstallEntry.cs, UninstallRecord.cs               the uninstall entry (TDD 10) and unins000.mfi (TDD 5.3)
+  Wizard\WizardPages.cs, WizardChoices.cs, WizardTexts.cs     the pages a script calls for, what is chosen, the texts (TDD 5.1)
+  Wizard\DestinationFolder.cs     the checks of a folder and of a Start menu folder's name
+  Wizard\SetupLanguage.cs, SetupCommandLine.cs, SetupStart.cs   setup's language, its switches, its refusals and exit codes
   Bundled\                        Inno Setup's Default.isl, translations and licence, unmodified (TDD 11)
 tests\multifariousInstaller.Tests\   unit tests for the library
   Scripts\                        sample scripts written for the tests, and a sample message file
   Scripts\Compile\                the files the sample script Compile.iss makes an installer from
   Scripts\Install\                the files the sample script Install.iss installs
+  Scripts\Wizard\                 the files the sample script Wizard.iss installs
   TestInstaller.cs                a folder in the temporary folder for a test that compiles; the stand-in engine
   TestInstallation.cs             folders and a registry key of a test's own, for a test that installs
   BundledFiles.sha256             each bundled file's SHA-256
@@ -80,9 +90,11 @@ dotnet test --project tests\multifariousInstaller.Tests -p:TreatWarningsAsErrors
 
 One test reads real scripts from the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and is skipped without it.  `CLAUDE.local.md` has the value for this computer.  Run the tests with it set before saying a change to the reader is done, and report a skipped test as skipped.
 
-Another test compiles a sample with the published engine and runs the result with `/CHECK`.  It takes the engine's path from the `MFI_ENGINE` environment variable and is skipped without it.  Publish the engine (below) and run the tests with it set before saying a change to the compiler, an installer's data or the engine is done.  The other compiler tests use the tests' own program as the engine, and compile in a folder of their own in the temporary folder.
+Two more tests compile a sample with the published engine and run the result, one with `/CHECK` and one with `/CHECKPAGES` (below).  They take the engine's path from the `MFI_ENGINE` environment variable and are skipped without it.  Publish the engine (below) and run the tests with it set before saying a change to the compiler, an installer's data, the wizard or the engine is done.  The other compiler tests use the tests' own program as the engine, and compile in a folder of their own in the temporary folder.
 
-The installation tests install into folders under the temporary folder and registry keys under `HKCU\Software\multifariousInstaller.Tests`, and remove both.  They touch nothing of the computer's own.  The installation code is not in the engine yet, so publishing the engine doesn't compile it with NativeAOT: after a change to `setup\Install\`, check it with a NativeAOT program written for the check (TDD 9.1).
+The installation tests install into folders under the temporary folder and registry keys under `HKCU\Software\multifariousInstaller.Tests`, and remove both.  They touch nothing of the computer's own.  The engine calls the installation code and the wizard's half of the library, so publishing the engine compiles both with NativeAOT: it must publish with no trim or AOT warning.
+
+The wizard's window is checked by its pictures.  With `MFI_PAGES` naming a folder, the `/CHECKPAGES` test keeps each run's pictures and `pages.txt` there, in a folder named for the language and scale, with the sample installer beside them.  Look at the pictures, in English and Arabic at 100 % and 150 %, after a change to anything in `engine\Ui\`.  They show a folder in the profile of whoever ran them, so they stay out of the repository.
 
 On GitHub the "Build and test" check builds the solution in Release with warnings as errors, then runs the tests (`.github\workflows\ci.yml`).  That file, `CONTRIBUTING.md` and `Docs\Working with Git.md` are written by Designated Driver from the answers in `.github\designated-driver.json`.  Its Check doesn't notice a project added later: when the projects change, change the answers and those files together, and run `DesignatedDriver.exe --check <folder>` to confirm it finds no difference.  `release.yml` differs on purpose: it publishes the engine project.
 
@@ -94,6 +106,8 @@ engine\bin\Release\net10.0-windows\win-x64\publish\multifariousInstaller.Engine.
 ```
 
 `/CHECK` ends with exit code 0 when the published engine starts and can make its window.  Run on an installer, it also reads every file in the installer's data, and ends with 1 if the data is damaged.
+
+An installer's own switches for checking (TDD 9.2): `/CHECKPAGES="<folder>"` saves a picture of the language dialog and of every page of the wizard in the folder, with `pages.txt` listing each page's controls in Tab order and the name a screen reader is given, and installs nothing; `/LANG=<name>` chooses the language and `/CHECKSCALE=<percent>` the scale.
 
 The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
 
@@ -110,7 +124,7 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - A script error's text goes in `setup\Script\ScriptErrors.cs` with an id of its own, never in the code that finds it.  It names the feature; its `Origin` names the file and line.
 - A directive, parameter, flag or constant added to the reader goes into a sample script in `tests\multifariousInstaller.Tests\Scripts\` too, and a `[LangOptions]` entry into `Scripts\Messages\Sample.isl`.  A test fails when a directive or a constant has none.  Sample scripts are written for the tests: never copy from a real one.
 - The files in `setup\Bundled\` are Inno Setup's, byte for byte: never edit, reformat or re-save one, and copy them only with a command that copies bytes.  A test compares each with `BundledFiles.sha256`.  A newer version replaces the files, that list and the version in `ThirdPartyNotices.txt` in one branch (TDD 11).
-- Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from what it reports when it has no installer data.
+- Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from the English ones in `engine\EngineTexts.cs`: what it reports when it has no installer data, and, until the part each names is built, why it won't install or uninstall (TDD 5).  Add none without agreeing it.
 - Colours only through `DynamicResource` from `Ui\Themes\*.xaml`; a new key goes in all three palettes.
 - Every window: `UiKit.Typeface(this)`, `LanguageManager.Prepare(this)`, `ThemeManager.ApplyTitleBar(this)`, and `Zoom.Prepare(this)` last.  Never set `FontFamily` to a face; use the `UiFont`, `DisplayFont` and `CodeFont` resources.
 - Messages through `MessageDialog.Show`, never `MessageBox.Show`.
@@ -122,7 +136,9 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 ## Things that will catch you out
 
 - Publishing the engine fails at the link step with "'vswhere.exe' is not recognized" when Visual Studio's installer folder isn't on `PATH` (seen from the Claude desktop app's shell, 30 December 2026).  Add `C:\Program Files (x86)\Microsoft Visual Studio\Installer` to `PATH` for that command.
-- The engine run with no switch shows a message box and waits for OK, and so does an installer made from it until the wizard exists.  In a script or a check, run either with `/CHECK`.
+- The engine run with no switch shows a message box and waits for OK.  An installer run with no switch shows its wizard, or a message box where setup won't install from it, and waits for a person.  In a script or a check, run either with `/CHECK`, or an installer with `/CHECKPAGES`.
+- An installation the wizard makes is a real one, in the profile of whoever ran it, and nothing uninstalls it yet (TDD 5.3).  After a hand check of the sample `Wizard.iss`, remove its folder, its Start menu folder, its desktop shortcut, `HKCU\Software\Example Works` and its uninstall entry, the key ending `{8F2B6C14-7A3D-4E59-9B0C-D1E5A7F3C926}_is1`.
+- Windows draws a right-to-left window into a picture mirrored, letters and all (`PrintWindow`).  `engine\Ui\Picture.cs` turns the rows back; a picture taken any other way needs the same.
 - Never compile a real project's script into its own output folder: the installer replaces the one there.  Give the compiler another output folder (`CompileRequest.OutputFolder`).
 - Windows' resource functions rewrite the end of a program, so the compiler sets the icon and version details before it adds the installer's data, never after.
 - A program started from the Claude desktop app's terminal sees a redirected `%AppData%`.  Use `--settings <file>` with a scratch file there, and never write the real settings from it.
