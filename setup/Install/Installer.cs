@@ -34,24 +34,10 @@ public static class Installer
         return InstallRefusal.None;
     }
 
-    /// <summary>Why setup won't make an installation: the script's reasons, or an installation Inno Setup made in
-    /// the folder chosen or under the application's uninstall entry.</summary>
-    public static InstallRefusal Refusal(InstallRequest request)
-    {
-        var script = Refusal(request.Package.Script);
-        if (script != InstallRefusal.None) return script;
-
-        if (UninstallEntry.IsInnoSetups(request.AppFolder)) return InstallRefusal.InnoSetupInstallation;
-
-        var constants = new SetupConstants(request.Places, request.Language, request.Parameters);
-        var previous = UninstallEntry.Read(request.Places, UninstallEntry.AppId(request.Package.Script, constants));
-        return previous is { MadeByInnoSetup: true } ? InstallRefusal.InnoSetupInstallation : InstallRefusal.None;
-    }
-
     /// <summary>Makes the installation.  It doesn't throw for what goes wrong while installing: the result has it.</summary>
     public static InstallResult Run(InstallRequest request, IInstallEvents events, CancellationToken cancellation = default)
     {
-        var refusal = Refusal(request);
+        var refusal = Refusal(request.Package.Script);
         if (refusal != InstallRefusal.None) return new InstallResult(InstallOutcome.Refused) { Refusal = refusal };
 
         return new Installation(request, events, cancellation).Run();
@@ -104,6 +90,11 @@ public static class Installer
         private readonly Undo undo;
         private readonly List<RecordItem> items = [];
         private readonly Dictionary<int, string> destinations = [];
+
+        /// <summary>The folders inside a destination or the Start menu folder that this installation puts something
+        /// in, whether or not it made them: an installation taken over, or installed into again after it was
+        /// removed by hand, has them already.</summary>
+        private readonly List<string> used = [];
 
         public Installation(InstallRequest request, IInstallEvents events, CancellationToken cancellation)
         {
@@ -216,7 +207,25 @@ public static class Installer
             foreach (var folder in request.Package.Folders)
             {
                 cancellation.ThrowIfCancellationRequested();
-                CreateFolder(Path.Combine(Destination(folder.Entry), folder.Path));
+
+                var path = Path.Combine(Destination(folder.Entry), folder.Path);
+                CreateFolder(path);
+                Uses(path, Destination(folder.Entry));
+            }
+        }
+
+        /// <summary>
+        /// Notes a folder the installation puts something in, and the folders between it and the one it is inside,
+        /// so each goes with the installation when it is empty.  Nothing above <paramref name="within"/> is noted:
+        /// the desktop, or the folder all the programs are in, is never the installation's.
+        /// </summary>
+        private void Uses(string folder, string within)
+        {
+            var top = within.TrimEnd('\\');
+            for (var current = folder.TrimEnd('\\'); current.Length > top.Length; current = Path.GetDirectoryName(current) ?? "")
+            {
+                if (!current.StartsWith(top, StringComparison.OrdinalIgnoreCase) || current[top.Length] != '\\') return;
+                used.Add(current);
             }
         }
 
@@ -238,6 +247,7 @@ public static class Installer
                 var path = Path.Combine(Destination(file.Entry), file.Path);
                 events.Writing(path);
                 CreateFolder(Path.GetDirectoryName(path)!);
+                Uses(Path.GetDirectoryName(path)!, Destination(file.Entry));
 
                 // The file is written beside where it goes and then takes its place in one step.  Its bytes are
                 // read from the installer's data whether or not it turns out to be wanted: they come in order.
@@ -387,6 +397,16 @@ public static class Installer
 
                 CreateFolder(Path.GetDirectoryName(path)!);
 
+                // The Start menu folder is the installation's own, and so is a folder inside it.  No other folder a
+                // shortcut goes into is: not the desktop, and not the folder of programs that start with Windows.
+                if (!string.IsNullOrWhiteSpace(constants.GroupName) && constants.Value("group") is { } group)
+                {
+                    var top = Path.GetFullPath(group).TrimEnd('\\');
+                    var folder = Path.GetDirectoryName(path)!;
+                    if (folder.Equals(top, StringComparison.OrdinalIgnoreCase) || folder.StartsWith(top + "\\", StringComparison.OrdinalIgnoreCase))
+                        Uses(folder, Path.GetDirectoryName(top) ?? top);
+                }
+
                 var written = path + NewSuffix;
                 try
                 {
@@ -462,10 +482,13 @@ public static class Installer
                     throw new InstallException(Text("ErrorRegWriteKey", RootName(entry.Root), subkey) + "\r\n\r\n" + Native.ErrorText(error));
                 }
 
-                // What the uninstaller is to do with it.
+                // What the uninstaller is to do with it.  It goes back through the record, so the value is written
+                // last and removed first, and a key that is to go when it is empty is looked at after its value has
+                // gone.  A flag that removes a key does nothing on an entry with no key: Inno Setup's help has that.
+                var keyed = subkey.Length > 0;
+                if (keyed && entry.Flags.HasFlag(RegistryFlags.UninsDeleteKeyIfEmpty)) items.Add(new RecordItem(RecordKind.RegistryKeyIfEmpty, subkey, entry.Root));
+                if (keyed && entry.Flags.HasFlag(RegistryFlags.UninsDeleteKey)) items.Add(new RecordItem(RecordKind.RegistryKey, subkey, entry.Root));
                 if (entry.Flags.HasFlag(RegistryFlags.UninsDeleteValue)) items.Add(new RecordItem(RecordKind.RegistryValue, subkey, entry.Root, name));
-                if (entry.Flags.HasFlag(RegistryFlags.UninsDeleteKey)) items.Add(new RecordItem(RecordKind.RegistryKey, subkey, entry.Root));
-                if (entry.Flags.HasFlag(RegistryFlags.UninsDeleteKeyIfEmpty)) items.Add(new RecordItem(RecordKind.RegistryKeyIfEmpty, subkey, entry.Root));
             }
         }
 
@@ -488,9 +511,25 @@ public static class Installer
                 items.Add(new RecordItem(kind, Path.GetFullPath(constants.Expand(entry.Name))));
             }
 
-            // The folders files were installed into, and the folders this run made: each goes when it is empty.
-            foreach (var folder in destinations.Values.Concat(undo.CreatedFolders).Append(appFolder).Distinct(StringComparer.OrdinalIgnoreCase))
+            // The folders files were installed into, the folders inside those and the Start menu folder that
+            // something was put in, and the folders this run made: each goes when it is empty.
+            foreach (var folder in destinations.Values.Concat(used).Concat(undo.CreatedFolders).Append(appFolder).Distinct(StringComparer.OrdinalIgnoreCase))
                 items.Add(new RecordItem(RecordKind.Folder, folder));
+
+            // An installation Inno Setup made is taken over (TDD 10).  Its record can't be read, and its uninstaller
+            // is about to be replaced, so the record and the uninstaller's texts go: from here the installation is
+            // what installers made here have put in it.  Undoing puts both back.
+            if (UninstallEntry.IsInnoSetups(appFolder))
+            {
+                foreach (var name in UninstallEntry.InnoSetupFiles)
+                {
+                    var path = Path.Combine(appFolder, name);
+                    Try(() =>
+                    {
+                        if (File.Exists(path)) undo.DeleteFile(path);
+                    });
+                }
+            }
 
             // The uninstaller is this setup's own program, without the installer's data.
             SaveFile(Path.Combine(appFolder, UninstallerName), written =>
@@ -501,10 +540,19 @@ public static class Installer
             });
 
             // An upgrade adds to the record that is there, so what an earlier version installed is still removed.
+            // The uninstaller has no installer's data, so the record has its texts, in this installation's language.
             var appId = UninstallEntry.AppId(script, constants);
             var recordPath = Path.Combine(appFolder, RecordName);
-            var record = new UninstallRecord { AppId = appId, AppFolder = appFolder, AllUsers = request.Places.AllUsers, Items = items }
-                .After(UninstallRecord.Read(recordPath));
+            var record = new UninstallRecord
+            {
+                AppId = appId,
+                AppName = constants.Expand(script.Directive("AppName") ?? ""),
+                AppFolder = appFolder,
+                AllUsers = request.Places.AllUsers,
+                ChangesAssociations = script.Flag("ChangesAssociations", whenNotSet: false),
+                Language = Uninstaller.Texts(request.Language),
+                Items = items,
+            }.After(UninstallRecord.Read(recordPath));
             SaveFile(recordPath, record.Write);
 
             var rootName = UninstallEntry.Root(request.Places);

@@ -36,13 +36,14 @@ The engine is published with NativeAOT so an installer needs no .NET runtime on 
 ```
 multifariousInstaller.sln
 multifariousInstaller\      the application (WPF)                         exists
-engine\                     the setup engine (NativeAOT)                  the wizard installs; no silent installation or uninstaller yet
+engine\                     the setup engine (NativeAOT)                  the wizard installs, the uninstaller uninstalls; no silent installation yet
 setup\                      the setup library; no UI
   Script\                   script reader and model                       exists
   Messages\                 message files and a script's languages        exists
   Compile\                  the compiler (section 7.1)                    exists
   Package\                  an installer's data (section 7.2)             exists
-  Install\                  installing from the data (section 5.2)        exists
+  Install\                  installing from the data (section 5.2), and
+                            uninstalling from the record (section 5.3)    exists
   Wizard\                   the wizard's pages, texts and checks (5.1)    exists
   Bundled\                  Inno Setup's message files (section 11)       exists
                             Pascal subset                                 planned
@@ -158,15 +159,15 @@ Fifteen scripts have `[Code]`.  An interpreter runs it; there is no compile to n
 
 A name the interpreter doesn't know is a compile error with its line, not a failure during an installation.  DVT Reminder's script is the hardest and is the acceptance test for this section.
 
-## 5. The setup engine *(5.1 exists; 5.2 exists apart from `[Code]`, `AppMutex` and `CloseApplications`; 5.3 and 5.4 planned)*
+## 5. The setup engine *(5.1 exists; 5.2 exists apart from `[Code]`, `AppMutex` and `CloseApplications`; 5.3 exists apart from `[Code]`, an installation for all users and a running copy; 5.4 planned)*
 
 One program is the setup, and a copy of it in the installation folder is the uninstaller.  At every start it looks in its own file for an installer's data and checks all of it (section 7.2):
 
-- no data: it reports that it holds no installer and ends with exit code 1.  Beside an installation's record (`unins000.mfi`) the copy is that installation's uninstaller: until section 5.3 is built it reports that it can't uninstall yet, and that the application's folder and shortcuts can be deleted by hand, and ends with exit code 1;
+- no data: beside an installation's record (`unins000.mfi`), or named `unins000.exe`, it is that installation's uninstaller (section 5.3).  Anywhere else it reports that it holds no installer and ends with exit code 1;
 - data that is cut short or changed: it reports that the installer is damaged and should be downloaded again, and ends with exit code 1;
 - good data: setup starts (section 5.1).
 
-The engine's own texts are English, in `engine\EngineTexts.cs`.  Those for no data and damaged data are needed where there is no data to take a text from.  The others are there until the part each names is built, and go with the work that builds it: why setup won't install from an installer (section 5.1), and the uninstaller's.  Everything else the engine shows comes from the language's messages.  `/CHECK` and `/CHECKPAGES` are for checking (section 9.2).
+The engine's own texts are English, in `engine\EngineTexts.cs`.  Those for no data and damaged data are needed where there is no data to take a text from, and the uninstaller's for a record that is missing or damaged where there is no record to take one from.  The others are there until the part each names is built, and go with the work that builds it: why setup won't install from an installer (section 5.1).  Everything else the engine shows comes from the language's messages, which the uninstaller has from its record.  `/CHECK` and `/CHECKPAGES` are for checking (section 9.2).
 
 ### 5.1 The wizard
 
@@ -177,10 +178,9 @@ Pages, in order, each shown only where the script calls for it: language dialog,
 **Before anything is shown.**  Setup won't install, and ends with exit code 1 after naming the application and the reason:
 
 - from a script with `[Code]` or a `Check` (section 5.2);
-- from a script that is not `PrivilegesRequired=lowest`, until section 5.4 is built.  Inno Setup's default is `admin`, so a script without the directive is refused too;
-- over an installation Inno Setup made (section 10), found by the application's uninstall entry.  The same is found, and reported, at the Select Destination Location page when the folder chosen holds one.
+- from a script that is not `PrivilegesRequired=lowest`, until section 5.4 is built.  Inno Setup's default is `admin`, so a script without the directive is refused too.
 
-Then the language (section 4.5), then the pages.
+Then the copies earlier uninstallers left in the temporary folder are cleared (section 5.3), then the language (section 4.5), then the pages.
 
 **Which pages** (Inno Setup's help, Wizard Pages, read 31 December 2026, with its defaults for a directive that isn't set):
 
@@ -230,11 +230,11 @@ A failure part-way rolls back what this run did.
 - **The order** is Inno Setup's, from its help: `[InstallDelete]`, the folders, the files, the shortcuts, the registry, then the uninstall entry, the uninstaller and its record (section 5.3), then `[Run]` and `ChangesAssociations`.
 - **Files.**  Each is written beside where it goes and takes its place in one step, with its source's date.  Without `ignoreversion` the rules are those of Inno Setup's help: a file that is there stays unless the new one has a later version, a file with no version is replaced, and a new file with no version never replaces one that has.  A file that can't be replaced is tried four more times, a second apart, and then it is the person's choice: again, leave it out, or cancel.  A read-only file is replaced only on their answer.
 - **Shortcuts** are made with Windows' shell link object, and get `.lnk` after their name.  A `Filename` that is an address makes an internet shortcut (`.url`).  Without `WorkingDir` the program starts in its own folder.  With `AllowNoIcons` and no Start menu folder chosen, a `{group}` shortcut with no `Tasks` is left out.
-- **The registry.**  `string` sets a value, and with no `ValueName`, or an empty one, the key's default value.  `none` makes the key.  The `uninsdelete` flags go into the record.
+- **The registry.**  `string` sets a value, and with no `ValueName`, or an empty one, the key's default value.  `none` makes the key.  The `uninsdelete` flags go into the record (section 5.3).
 - **Tasks.**  An entry with `Tasks` is acted on when the expression holds for the ticked tasks.
 - **`[Run]`.**  An entry without `postinstall` is run when everything else is done, and waited for unless it is `nowait`.  The `postinstall` ones are handed back for the last page, each with its `Description` or, without one, the language's `RunEntryExec` text.  `skipifsilent` leaves an entry out of a silent installation.  A program that can't be started is reported and the rest still run.
 - **Undoing.**  Every change goes through a journal.  A file or folder that is replaced or deleted is first moved to a folder beside the installation folder (`<folder>.mfi-undo-` and eight characters), and a registry value's earlier state is kept.  A failure or a cancel puts all of it back, the last change first, and reports what couldn't be put back; a success removes what was set aside.  An upgrade therefore needs room for the replaced files twice until it ends.  The uninstaller, its record and the uninstall entry are the last things saved, and nothing is undone after them: `[Run]` comes later.
-- **What setup won't install.**  A script with `[Code]`, or with a `Check` on a `[Run]` entry, is refused until section 4.6 is built: nothing would run the events or answer the check.  An installation Inno Setup made is not installed over until the uninstaller can take it over (section 10).
+- **What setup won't install.**  A script with `[Code]`, or with a `Check` on a `[Run]` entry, is refused until section 4.6 is built: nothing would run the events or answer the check.  An installation Inno Setup made is installed over and taken over (section 10).
 - **The defaults** a wizard or a silent installation starts from are `InstallDefaults`: the earlier installation's folder (unless `UsePreviousAppDir=no`), Start menu folder and tasks, read from its uninstall entry, and the script's otherwise.  A task the earlier installation didn't have is ticked unless it is `unchecked`.
 
 Errors are in setup's language, from Inno Setup's messages, with Windows' own words after them.  The engine is built without .NET's texts, so an exception's message can be a name and not a sentence; where the error is one of Windows', the text is asked of Windows.
@@ -243,13 +243,23 @@ Errors are in setup's language, from Inno Setup's messages, with Windows' own wo
 
 `unins000.exe` in the installation folder, with a record of everything the installation made.  It copies itself to the temporary folder and runs from there, so it can delete its own folder.  It removes what the record lists, applies the `uninsdelete` registry flags and `[UninstallDelete]`, and runs `InitializeUninstall` and `CurUninstallStepChanged`.  An upgrade adds to the record; it never starts a second uninstaller.
 
-**What exists.**  An installation saves both files; nothing uninstalls yet.  `unins000.exe` is the setup exe's own program without the installer's data, with the headers' pointer to a signature cleared, since a signature on the setup exe comes after the data and is not copied.  The record is `unins000.mfi` beside it (decided 31 December 2026): the mark `MFIUNINS`, the layout's version, the application's id, the installation folder, whether it is for all users, one line for each thing to deal with (a file, a folder to remove when empty, a registry value or key, an `[UninstallDelete]` entry), and a SHA-256 of all of it, so a record that is cut short or changed is never acted on.  An upgrade writes the earlier record's lines before its own, each thing once.
+**What exists** (decided 31 December 2026).  Everything but the `[Code]` events (section 4.6), an installation for all users (section 5.4) and a running copy of the program (section 6.3).
+
+- **The two files.**  `unins000.exe` is the setup exe's own program without the installer's data, with the headers' pointer to a signature cleared, since a signature on the setup exe comes after the data and is not copied.  The record is `unins000.mfi` beside it: the mark `MFIUNINS`, the layout's number, the application's id and name, the installation folder, whether it is for all users, whether the script has `ChangesAssociations`, the installation's language with its options and the uninstaller's seven messages, one line for each thing to deal with (a file, a folder to remove when empty, a registry value or key, an `[UninstallDelete]` entry), and a SHA-256 of all of it, so a record that is cut short or changed is never acted on.  The layout is number 2.  A record of another layout is read as no record: layout 1 had no texts, and no released installer wrote it.  An upgrade writes the earlier record's lines before its own, each thing once, and takes the later installation's name, folder and language.
+- **The texts.**  The uninstaller has no installer's data, so the installation saves the messages it shows in the record, in the installation's language: `UninstallAppFullTitle`, `ConfirmUninstall`, `WizardUninstalling`, `UninstallStatusLabel`, `StatusUninstalling`, `UninstalledAll` and `UninstalledMost`.  The name in them is `AppName`: Inno Setup's help has `UninstallDisplayName` for Windows' list alone.
+- **The folders in the record** are the folders files were installed into, the folders inside those and the Start menu folder that something was put in, and any folder the installation made.  One that was there before is listed too, so an installation taken over (section 10) leaves no empty folder of its own.  The desktop and the folder of programs that start with Windows are never listed.
+- **Two processes.**  A program can't delete its own file.  The uninstaller in the installation folder clears the copies earlier uninstallers left in the temporary folder, asks its question, copies itself to `mfi-uninstall-` and eight characters in the temporary folder, and starts the copy with its own switches and two more, `/COPYOF=` with its path and `/STARTEDBY=` with its process id.  The copy removes the installation and writes the exit code on a line to its standard output, which the uninstaller reads and ends with.  The copy waits for the uninstaller to end, up to ten seconds, then deletes `unins000.exe`, the record and the folders that are empty, trying again for up to five seconds: Windows keeps an ended program's file from being deleted while whoever started it still holds it.  Then it shows the closing message.  The copy can't delete itself either: it stays, and the next setup or uninstaller made here clears it.  Where no copy can be made or started, the uninstaller does the work itself and leaves its own two files and the folder.
+- **The order** follows Inno Setup's help (Installation Order, read 31 December 2026).  The files, shortcuts and registry lines are undone last first, an upgrade's before an earlier version's; then the folders, deepest first, each only when it is empty; then `[UninstallDelete]` in the script's order; then the uninstall entry, and Windows is told when the script has `ChangesAssociations`.  A registry entry with `uninsdeletevalue` and `uninsdeletekeyifempty` has its value removed before the key is looked at.  A key that goes when empty is looked at after a key inside it only when the script has it first, since the last entry is undone first.  A flag that removes a key does nothing on an entry with no `Subkey`.  The uninstall entry is removed only when it names this installation's folder.
+- **What stays.**  Nothing stops an uninstallation part-way.  A file that can't be deleted, in use or marked read-only, is left, and so is the folder it is in; the closing message is then `UninstalledMost` and not `UninstalledAll`.  Inno Setup's help has a flag for taking a read-only mark off first, `uninsremovereadonly`, which no script uses and the reader refuses.  A folder is only ever removed empty, apart from a `filesandordirs` entry of `[UninstallDelete]`, and that removes a link to a folder elsewhere as a link and never goes through it.  What a person put in the installation folder stays, and the folder with it.
+- **The window** (`engine\Ui\UninstallWindow.cs`) is the wizard's header with `WizardUninstalling` and `UninstallStatusLabel`, the status `StatusUninstalling` and a progress bar, with no buttons: an uninstallation is not cancelled.  The work runs on a thread of its own.  The question and the closing message are Windows' own message boxes, the question with No as its default.
+- **A record that is missing or damaged.**  The uninstaller removes nothing, reports that in English with how to remove the application by hand, and ends with exit code 1.
+- **Switches and exit codes** are section 6.7's.
 
 ### 5.4 Privileges
 
 `PrivilegesRequired=lowest` installs for the person running it: their profile, `HKCU`, no elevation.  `admin` installs for all users, and the engine starts itself again elevated, as its own manifest is `asInvoker`.  `PrivilegesRequiredOverridesAllowed=dialog` asks which, and `/ALLUSERS` and `/CURRENTUSER` answer without asking.
 
-## 6. Silent installation *(planned)*
+## 6. Silent installation *(6.7 exists; the rest planned)*
 
 The programs' own updaters and IT deployment tools install silently, so silent installation is designed and checked in its own right.  DVT Reminder's IT deployment guide and its script are the reference: what the guide tells an administrator must be true of an installer made here.
 
@@ -285,7 +295,7 @@ An unknown switch is not an error.  `/LOADINF`, `/SAVEINF`, `/TYPE`, `/COMPONENT
 
 The table is Inno Setup's own list, from its help (Setup Command Line Parameters, read 30 December 2026).
 
-**What exists.**  `SetupCommandLine` in `setup\Wizard\` reads `/LANG` (section 4.5) and keeps every `/Name=value` for `{param:Name|default}`.  The other switches are passed over until this section is built.
+**What exists.**  `SetupCommandLine` in `setup\Wizard\` reads `/LANG` (section 4.5), keeps every `/Name=value` for `{param:Name|default}`, and reads `/SILENT`, `/VERYSILENT` and `/SUPPRESSMSGBOXES`, which the uninstaller acts on (section 6.7).  Setup passes those three and the other switches over until this section is built.
 
 ### 6.2 What a silent installation does
 
@@ -333,9 +343,27 @@ A per-user installer (`PrivilegesRequired=lowest`) installs for the account that
 
 ### 6.7 Silent uninstallation
 
-`unins000.exe /VERYSILENT /SUPPRESSMSGBOXES`, with `/SILENT`, `/NORESTART` and `/LOG` as for setup; these five are all the switches the uninstaller has.  `UninstallSilent` is true in `[Code]`, which is how a script skips its questions: DVT Reminder's asks about the person's settings only when it is false, and keeps them otherwise.
+`unins000.exe /VERYSILENT /SUPPRESSMSGBOXES`, with `/SILENT`, `/NORESTART` and `/LOG` as for setup.  `UninstallSilent` is true in `[Code]`, which is how a script skips its questions: DVT Reminder's asks about the person's settings only when it is false, and keeps them otherwise.
 
-Exit code 0 when uninstalled; any other code when it was cancelled or failed, and Inno Setup's help tells callers not to test for a particular one.  The process a caller started ends before the work is done, because the copy in the temporary folder does it (section 5.3).  A deployment tool that waits on `unins000.exe` therefore gets its exit code early, as it does from Inno Setup's uninstaller.
+| Switch | Effect |
+|---|---|
+| none | The question, the window, the closing message |
+| `/SILENT` | No question and no closing message; the window is shown |
+| `/VERYSILENT` | No question, no window and no closing message |
+| `/SUPPRESSMSGBOXES` | With one of the two above, the message for a missing or damaged record is not shown either.  Alone it does nothing |
+| `/NORESTART` | Accepted.  Nothing restarts Windows |
+| `/LOG`, `/LOG="file"` | Accepted.  Nothing is written until section 6.5 is built |
+| `/NOSTYLE`, `/REDIRECTIONGUARD`, `/NOREDIRECTIONGUARD` | Accepted and ignored |
+
+The list is Inno Setup's own, from its help (Uninstaller Command Line Parameters, read 31 December 2026).  An unknown switch is not an error.
+
+| Code | Meaning |
+|---|---|
+| 0 | Uninstalled.  A file that could not be deleted doesn't change it |
+| 1 | The record is missing or damaged; nothing was removed |
+| 2 | The person answered No to the question |
+
+Inno Setup's help gives the uninstaller only zero and not zero (Uninstaller Exit Codes), and 1 and 2 are this engine's choice among the codes that are not zero.  A caller gets the code when the installation is removed, before the closing message and before the uninstaller's own file and the folder go: the copy in the temporary folder does the work and tells the uninstaller how it ended (section 5.3).  Inno Setup's help has its uninstaller do the same.  A deployment tool that checks the folder the moment `unins000.exe` ends can still find it there for a second or so.
 
 ### 6.8 Checks for this section
 
@@ -453,7 +481,7 @@ A 56 px top bar (name, menu), the body, and a 30 px status bar (a message screen
 
 `dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo`.  The engine is published with `dotnet publish engine\multifariousInstaller.Engine.csproj -c Release`.
 
-Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; the compiler and an installer's data (below); installing (below); the wizard's pages, texts and checks (below); and, *planned*, the Pascal subset.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
+Unit tests cover the library: every one of the 25 scripts parses and its languages load; constants; the preprocessor; message files; the compiler and an installer's data (below); installing (below); the wizard's pages, texts and checks (below); uninstalling (below); and, *planned*, the Pascal subset.  They use `xunit.v3` 4.0.4, `xunit.runner.visualstudio` 4.0.2 and `Microsoft.NET.Test.Sdk` 18.13.0, the packages and versions vocabula's tests use (agreed 30 December 2026).  The project is an `Exe`, and a `global.json` at the root sets the test runner to `Microsoft.Testing.Platform`, so the tests run with `dotnet test --project tests\multifariousInstaller.Tests`.  What runs an installer (the wizard, an installation, an uninstallation) is checked on a clean account, by hand or in a virtual machine, from the lists in sections 6.8 and 10.
 
 The sample scripts in `tests\multifariousInstaller.Tests\Scripts\` were written for the tests.  Together they have every feature of sections 4.1 to 4.5, with a sample message file in `Scripts\Messages\`, and a test fails when a directive or a constant is added without a sample.  The real scripts are not in the repository: one test reads every `.iss` file under the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and loads its languages, and is skipped without it, so it never runs on GitHub.
 
@@ -461,11 +489,13 @@ The bundled message files (section 11) are copied beside the tests by the build.
 
 **The compiler's tests** compile the sample script `Scripts\Compile.iss`, and scripts they write, in a folder of their own in the temporary folder, and delete it afterwards.  They add what a repository can't hold: an icon drawn in code, a hidden file and folders with nothing in them.  The tests' own program stands in for the setup engine, since any Windows program can be the front of an installer.  They check every file read back byte for byte, the model and languages of every sample script written and read back, the version details and icon in the installer's resources, data cut short or with a byte changed (refused wherever the cut or the byte is), bytes added after the data as signing adds them, a file longer than two blocks, progress, cancelling, and each error.
 
-Two tests run the published engine, named in the `MFI_ENGINE` environment variable.  One compiles the sample with it and runs the result with `/CHECK` (section 9.2), whole, cut short, with a byte changed and with bytes added after it.  The other compiles the sample `Scripts\Wizard.iss` with it and runs the result with `/CHECKPAGES` in English at 100 % and 150 %, Dutch, and Arabic at 100 % and 150 %: it checks that there is a picture of the language dialog and of every page, as wide as the wizard at that scale, that no control Tab stops at is without a name, and, in English, the texts of the list.  With `MFI_PAGES` naming a folder, the pictures, the lists and the installer are kept there to look at.  Both are skipped without `MFI_ENGINE`, so they don't run on GitHub, where the check doesn't publish the engine.
+Four tests run the published engine, named in the `MFI_ENGINE` environment variable.  One compiles the sample with it and runs the result with `/CHECK` (section 9.2), whole, cut short, with a byte changed and with bytes added after it.  One compiles the sample `Scripts\Wizard.iss` with it and runs the result with `/CHECKPAGES` in English at 100 % and 150 %, Dutch, and Arabic at 100 % and 150 %: it checks that there is a picture of the language dialog and of every page, as wide as the wizard at that scale, that no control Tab stops at is without a name, and, in English, the texts of the list.  One makes an installation in its own folder, with registry values under the tests' own key, a record that lists them and the engine as `unins000.exe`, and runs that with `/VERYSILENT /SUPPRESSMSGBOXES`, with its temporary folder the test's too: exit code 1 and nothing removed with a byte of the record changed, then exit code 0 with what the record lists gone when the code comes back, the folder gone soon after, the copy left in the temporary folder, and that copy cleared by the next uninstaller.  One runs such an uninstaller with `/CHECKPAGES` in English and Arabic at 100 % and 150 %.  With `MFI_PAGES` naming a folder, the pictures, the lists and the installer are kept there to look at.  All four are skipped without `MFI_ENGINE`, so they don't run on GitHub, where the check doesn't publish the engine.
 
 **The wizard's tests** take the library's half of the wizard (section 5.1) with plain values: the pages a script calls for with and without an earlier installation, the language from `/LANG`, an earlier installation and Windows' language, the texts, the choices and the Ready page's list, each thing wrong with a folder or a Start menu folder's name, the two questions, the refusals, the exit codes and the command line.  One compiles `Scripts\Wizard.iss`, installs what the choices ask for into the test's own places, and checks what a second run starts from.  The window itself is the engine's, and is checked by the pictures and lists above and by hand.
 
-**The installation's tests** install the sample script `Scripts\Install.iss`, and scripts they write, with the real code and nothing of the computer's touched: every constant's folder is a folder under the test's own in the temporary folder, and `HKCU` and `HKLM` are keys under `HKCU\Software\multifariousInstaller.Tests`, removed when the test ends.  The files are real files, the shortcuts real shortcuts read back with the shell link object, and the registry the real registry.  No `[Run]` program is started: the test takes the request to start one.  They check the files byte for byte with their dates, the shortcuts and registry entries with and without their tasks, the uninstall entry's values, the uninstaller and the record, what a second installation finds of the first, `[InstallDelete]`, the version rules with programs given version details for the test, a file in use and a read-only file with each answer, that a cancelled or failed installation leaves everything as it was (alone, and over an earlier installation), each refusal, a silent installation's `[Run]`, an installation for all users, and Windows' own folders.
+**The installation's tests** install the sample script `Scripts\Install.iss`, and scripts they write, with the real code and nothing of the computer's touched: every constant's folder is a folder under the test's own in the temporary folder, and `HKCU` and `HKLM` are keys under `HKCU\Software\multifariousInstaller.Tests`, removed when the test ends.  The files are real files, the shortcuts real shortcuts read back with the shell link object, and the registry the real registry.  No `[Run]` program is started: the test takes the request to start one.  They check the files byte for byte with their dates, the shortcuts and registry entries with and without their tasks, the uninstall entry's values, the uninstaller and the record, what a second installation finds of the first, `[InstallDelete]`, the version rules with programs given version details for the test, a file in use and a read-only file with each answer, that a cancelled or failed installation leaves everything as it was (alone, and over an earlier installation), each refusal, a silent installation's `[Run]`, an installation for all users, Windows' own folders, and an installation over a folder and an uninstall entry made to look like Inno Setup's (section 10), done and undone.
+
+**The uninstaller's tests** install the same sample into the test's own places and remove it with the real code: nothing of the installation left, files, folders, shortcuts and registry; an upgrade removed with what its earlier version made; the registry flags and their order; each type of `[UninstallDelete]`, with a wildcard; a file in use and a read-only file left and reported; what a person added left with its folder; a link to a folder elsewhere removed as a link, with what it points at untouched; an entry that names another folder left; a record of another layout, cut short or changed read as no record; the texts in the installation's language; the copy in the temporary folder made and cleared; progress; and the switches.
 
 The library has `IsAotCompatible` set, which turns the trim and AOT analysers on at every build.  The engine uses the library to read its data, for the wizard and to install, so publishing the engine compiles those parts with NativeAOT, and it must publish with no trim or AOT warning.  The script reader and the compiler are not in the engine; publishing a NativeAOT program that calls them is still a check made by hand.  For the installation code, before the engine called it, that check was made on 31 December 2026, with a program written for it and the engine's own settings: the sample compiled, installed, undone and read back, the shortcuts made, Windows' folders asked for and a program started, with no trim or AOT warning.  It found one fault the unit tests could not: Windows' words for an error were not reached, so a person would have seen .NET's name for it.
 
@@ -496,6 +526,8 @@ An installer, for its pages:
 
 The windows are shown behind the others and never take the keyboard.  Installing is shown part-way, and Finished with the script's `postinstall` entries.  `pages.txt` lists each window's controls in the order Tab takes and a screen reader reads: what each is, the name a screen reader is given, the key marked in its text, whether it is ticked, whether Tab stops at it, and what a box holds.  A control Tab stops at with no name is marked `NO NAME`, and the last line counts them.  The Select Destination Location page shows a folder in the profile of whoever ran the check, so a picture or list is looked at before it goes anywhere public.
 
+An uninstaller takes the same three switches.  `/CHECKPAGES="folder"` saves a picture of its window part-way, `00-uninstalling.png`, and `pages.txt`, in the language of its record, and removes nothing.
+
 The picture is Windows' own drawing of the window (`PrintWindow`), written as a PNG by the engine's own code, since the engine has no imaging library.  Windows draws a right-to-left window into the picture the other way round, so its rows are turned back.
 
 ## 10. Installations made by Inno Setup
@@ -506,9 +538,14 @@ The projects' users have installations made by Inno Setup.  An installer made he
 - **The uninstaller** is `unins000.exe` in the installation folder, taking the switches of section 6.7.  IT documents and scripts name that path.
 - **Switches and exit codes** are section 6.
 
-**Open: the uninstall record.**  Inno Setup keeps its record in `unins000.dat`, in a format that isn't documented.  When an installer made here upgrades an Inno Setup installation, its uninstaller replaces `unins000.exe` and can't read that record, so files the older version installed and the newer one doesn't would be left behind on uninstall.  Options: (a) remove what the new installer lists and the installation folder if `[UninstallDelete]` covers it, accepting leftovers elsewhere; (b) at the takeover, record every file then in the installation folder as the installation's own; (c) read Inno Setup's record, which means working its format out.  Recommended: (b), with the old `unins000.dat` and `unins000.msg` removed.  Decided in the uninstaller's issue.  Until then setup doesn't install over an installation Inno Setup made (decided 31 December 2026).  It knows one by `unins000.dat` in the folder with no `unins000.mfi` beside it, in the folder chosen or the folder the application's uninstall entry names.
+**The takeover** (decided 31 December 2026).  Inno Setup keeps its record in `unins000.dat`, in a format that isn't documented, and its uninstaller's texts in `unins000.msg` where it has any.  An installer made here installs over an installation Inno Setup made, which it knows by `unins000.dat` in the folder with no `unins000.mfi` beside it.  It replaces `unins000.exe`, writes its own record, deletes `unins000.dat` and `unins000.msg`, and writes the same uninstall entry; a takeover that fails or is cancelled puts all of them back.  From then the installation is what installers made here have put in it.  Uninstalling removes what the record lists: the files, shortcuts and registry entries the new installer installs, its `[UninstallDelete]`, and the folders it put something in though the older installation made them.  A file the older version installed and the newer one doesn't is left, and the installation folder with it; a script that wants such a file gone names it in `[InstallDelete]` or `[UninstallDelete]`.  The other options were to record every file in the folder at the takeover as the installation's own, which would take a person's own files with it, and to read Inno Setup's record, which means working its format out.
 
-**Checks:** for each script, install the last Inno Setup-made release, run the new installer over it (wizard and silent), confirm the folder and tasks carried over, run the program's updater, and uninstall from Settings › Apps.  Then the reverse: an Inno Setup-made installer over an installation made here.
+**Checked on 31 December 2026**, with the sample `Wizard.iss` compiled here and by Inno Setup 6.5.4:
+
+- *Ours over Inno Setup's.*  The wizard starts from the entry's folder, Start menu folder and tasks and passes the two folder pages over.  Afterwards the folder has `unins000.exe` and `unins000.mfi` and no `unins000.dat`, there is one uninstall entry, and `unins000.exe /VERYSILENT` leaves nothing: no folder, Start menu folder, shortcut, registry key or entry.  Inno Setup made no `unins000.msg` for this sample.
+- *Inno Setup's over ours.*  Its installer leaves `unins000.exe` and `unins000.mfi` as they are, adds `unins001.exe` and `unins001.dat`, and changes the entry's `UninstallString` to `unins001.exe`.  Its uninstaller then removes what it installed and the entry, and leaves `unins000.exe`, `unins000.mfi` and a folder that was there before it ran.  That `unins000.exe` still works: run, it removes the rest and the folder.  So a project that goes back to an Inno Setup-made installer has two uninstallers in its folder, and Windows lists Inno Setup's.
+
+**Checks still to make:** for each script, install the last Inno Setup-made release, run the new installer over it (wizard and silent), confirm the folder and tasks carried over, run the program's updater, and uninstall from Settings › Apps.
 
 ## 11. Third-party content
 

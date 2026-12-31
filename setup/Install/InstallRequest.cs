@@ -118,7 +118,7 @@ public enum InstallOutcome
     Refused,
 }
 
-/// <summary>Why setup doesn't install from an installer, or over an installation.</summary>
+/// <summary>Why setup doesn't install from an installer.</summary>
 public enum InstallRefusal
 {
     None,
@@ -128,10 +128,6 @@ public enum InstallRefusal
 
     /// <summary>A <c>[Run]</c> entry has a <c>Check</c>, which asks a function in <c>[Code]</c>.</summary>
     Check,
-
-    /// <summary>The installation folder holds an installation Inno Setup made, which the uninstaller can't take
-    /// over yet (TDD 10).</summary>
-    InnoSetupInstallation,
 
     /// <summary>The script installs for all users, and setup can't ask for administrator rights yet (TDD 5.4).
     /// Setup gives this before it starts; an installation itself goes wherever its places are.</summary>

@@ -14,8 +14,8 @@ namespace MultifariousInstaller.Setup.Install;
 /// <param name="SelectedTasks">The tasks that were ticked.</param>
 /// <param name="DeselectedTasks">The tasks that were not.</param>
 /// <param name="Language">The language it was installed in, by its <c>[Languages]</c> name.</param>
-/// <param name="MadeByInnoSetup">The folder holds Inno Setup's record of the installation and none of ours.  Setup
-/// doesn't install over one of these until the uninstaller can take it over (TDD 10).</param>
+/// <param name="MadeByInnoSetup">The folder holds Inno Setup's record of the installation and none of ours.  An
+/// installation over one of these takes it over (TDD 10).</param>
 public sealed record PreviousInstallation(string AppFolder, string? GroupName, IReadOnlyList<string> SelectedTasks,
     IReadOnlyList<string> DeselectedTasks, string? Language, bool MadeByInnoSetup);
 
@@ -46,6 +46,10 @@ public static class UninstallEntry
 
     /// <summary>Inno Setup's record of an installation, in the installation folder.</summary>
     internal const string InnoSetupRecord = "unins000.dat";
+
+    /// <summary>What Inno Setup's uninstaller keeps beside itself: its record, and its texts.  Both go when an
+    /// installer made here takes the installation over.</summary>
+    internal static readonly IReadOnlyList<string> InnoSetupFiles = [InnoSetupRecord, "unins000.msg"];
 
     /// <summary>The application's id: <c>AppId</c>, or <c>AppName</c> when the script has none.</summary>
     public static string AppId(ScriptModel script, SetupConstants constants) =>

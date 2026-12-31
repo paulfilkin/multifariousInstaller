@@ -11,7 +11,8 @@ namespace MultifariousInstaller.Engine;
 /// copy of this program.  At every start the program looks for that data in its own file and checks all of it
 /// (TDD 7.2).  With good data it chooses setup's language, asking where the script calls for it, and shows the
 /// wizard (TDD 5.1), which installs.  With no data, with data that is damaged, or with an installer it can't install
-/// from yet, it reports why and ends with Setup's exit code for failing to start (TDD 6.4).
+/// from yet, it reports why and ends with Setup's exit code for failing to start (TDD 6.4).  With no data and an
+/// installation's record beside it, it is that installation's uninstaller (TDD 5.3).
 /// </summary>
 internal static class Program
 {
@@ -23,7 +24,10 @@ internal static class Program
         using (package)
         {
             if (line.Check) return Check(state, package);
-            if (state != PackageState.Good || package is null) return Stop(state == PackageState.Damaged ? EngineTexts.Damaged : WithoutInstaller());
+
+            // With no installer's data, beside an installation's record, it is that installation's uninstaller.
+            if (state == PackageState.None && UninstallProgram.Find(line) is { } uninstaller) return UninstallProgram.Run(uninstaller, line, args);
+            if (state != PackageState.Good || package is null) return Stop(state == PackageState.Damaged ? EngineTexts.Damaged : EngineTexts.NoInstaller);
 
             var program = Environment.ProcessPath!;
             if (line.CheckPages is not null) return PagePictures.Run(package, line, program);
@@ -39,12 +43,14 @@ internal static class Program
         if (SetupStart.Refusal(script) is var refusal and not InstallRefusal.None) return Stop(Application(package) + "\r\n\r\n" + EngineTexts.Refusal(refusal));
         if (!Windows.Register()) return Stop(EngineTexts.CannotStart);
 
+        // What earlier uninstallers left in the temporary folder: a program can't delete its own file (TDD 5.3).
+        Uninstaller.ClearCopies(Path.GetTempPath());
+
         using var places = new WindowsPlaces(allUsers: false, program);
 
         // An application's id is the same in every language, so any language finds the installation before this one.
         var appId = UninstallEntry.AppId(script, new SetupConstants(places, package.Languages[0], line.Parameters));
         var previous = UninstallEntry.Read(places, appId);
-        if (previous is { MadeByInnoSetup: true }) return Stop(Application(package) + "\r\n\r\n" + EngineTexts.Refusal(InstallRefusal.InnoSetupInstallation));
 
         var choice = SetupLanguage.Choose(script, package.Languages, line.Language, previous?.Language, Win32.GetUserDefaultUILanguage());
         var language = choice.Language;
@@ -66,18 +72,6 @@ internal static class Program
     {
         Win32.MessageBox(0, text, EngineTexts.Title, Win32.MbOk | Win32.MbIconError);
         return SetupExit.NotStarted;
-    }
-
-    /// <summary>
-    /// What a copy of the engine with no installer's data reports.  Beside an installation's record it is that
-    /// installation's uninstaller (TDD 5.3), which is not built yet.
-    /// </summary>
-    private static string WithoutInstaller()
-    {
-        var folder = Path.GetDirectoryName(Environment.ProcessPath);
-        return folder is not null && File.Exists(Path.Combine(folder, Installer.RecordName))
-            ? EngineTexts.CannotUninstallYet
-            : EngineTexts.NoInstaller;
     }
 
     /// <summary>

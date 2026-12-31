@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using MultifariousInstaller.Setup.Compile;
+using MultifariousInstaller.Setup.Install;
+using MultifariousInstaller.Setup.Package;
 
 namespace MultifariousInstaller.Tests;
 
@@ -119,6 +121,200 @@ public class EngineTests
         Assert.Contains("Button        \"Finish\"  key F  tab stop", list);
     }
 
+    /// <summary>
+    /// The published engine as an uninstaller (TDD 5.3): beside a record, with no installer's data.  The test makes
+    /// the installation itself, in its own folder, with registry values under the tests' own key, and a record that
+    /// lists them: the engine works on the computer's own registry, so nothing in the record is anybody else's.
+    /// Run very silently it shows nothing, ends with exit code 0 when the installation is removed, and its copy in
+    /// the temporary folder then removes the uninstaller and the folder.  The temporary folder is the test's too.
+    /// </summary>
+    [Fact]
+    public void ThePublishedEngine_Uninstalls_FromItsRecord_AndRemovesItsOwnFolder()
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Empty();
+        var id = "multifariousInstaller.Tests." + Guid.NewGuid().ToString("N");
+        var keyPath = $@"Software\multifariousInstaller.Tests\{id}";
+        var temporary = test.Path("Temp");
+        Directory.CreateDirectory(temporary);
+        try
+        {
+            var texts = Texts(test, "en");
+            Installation(test, engine!, id, keyPath, texts);
+
+            // A record with one byte changed is not acted on: exit code 1, and nothing removed.
+            var bytes = File.ReadAllBytes(test.Path(@"App\unins000.mfi"));
+            var changed = (byte[])bytes.Clone();
+            changed[^40] ^= 0x01;
+            File.WriteAllBytes(test.Path(@"App\unins000.mfi"), changed);
+            Assert.Equal(1, Run(test.Path(@"App\unins000.exe"), "/VERYSILENT /SUPPRESSMSGBOXES", temporary));
+            Assert.True(File.Exists(test.Path(@"App\Notes.txt")));
+            File.WriteAllBytes(test.Path(@"App\unins000.mfi"), bytes);
+
+            // The whole of it.
+            Assert.Equal(0, Run(test.Path(@"App\unins000.exe"), "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", temporary));
+
+            // What the record lists is gone by the time the exit code comes back, and what it doesn't list is not.
+            Assert.False(File.Exists(test.Path(@"App\Notes.txt")));
+            Assert.False(Directory.Exists(test.Path(@"App\Program")));
+            Assert.False(File.Exists(test.Path(@"Shortcuts\Sample Notes.lnk")));
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath)!)
+            {
+                Assert.Equal(["Kept"], key.GetValueNames());
+                Assert.Empty(key.GetSubKeyNames());
+            }
+
+            // The copy removes the uninstaller, the record and the folder once the uninstaller has ended.
+            Assert.True(Gone(test.Path("App")), "The installation folder was not removed.");
+
+            // The copy itself stays in the temporary folder, for a later uninstaller to clear.
+            var copy = Assert.Single(Directory.GetDirectories(temporary, "mfi-uninstall-*"));
+            Assert.Equal([Path.Combine(copy, "unins000.exe")], Directory.GetFiles(copy));
+
+            // A second installation's uninstaller clears it, once it has ended.
+            Assert.True(Deletable(Path.Combine(copy, "unins000.exe")), "The copy did not end.");
+            Installation(test, engine!, id, keyPath, texts);
+            Assert.Equal(0, Run(test.Path(@"App\unins000.exe"), "/VERYSILENT /SUPPRESSMSGBOXES", temporary));
+            Assert.True(Gone(test.Path("App")), "The installation folder was not removed.");
+            Assert.False(Directory.Exists(copy));
+            Assert.True(Deletable(Path.Combine(Assert.Single(Directory.GetDirectories(temporary, "mfi-uninstall-*")), "unins000.exe")), "The copy did not end.");
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
+            try
+            {
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKey(@"Software\multifariousInstaller.Tests", throwOnMissingSubKey: false);
+            }
+            catch (InvalidOperationException)
+            {
+                // Another test's key is still in it.
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>/CHECKPAGES</c> given to an uninstaller (TDD 9.2): a picture of its window, and its controls, in the
+    /// language of the record.  Nothing is removed.  With <c>MFI_PAGES</c> the picture and the list are kept.
+    /// </summary>
+    [Theory]
+    [InlineData("en", 100, false)]
+    [InlineData("en", 150, false)]
+    [InlineData("ar", 100, true)]
+    [InlineData("ar", 150, true)]
+    public void ThePublishedEngine_MakesTheUninstallersWindow(string language, int scale, bool rightToLeft)
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Empty();
+        var id = "multifariousInstaller.Tests." + Guid.NewGuid().ToString("N");
+        Installation(test, engine!, id, $@"Software\multifariousInstaller.Tests\{id}", Texts(test, language), registry: false);
+
+        var keep = Environment.GetEnvironmentVariable("MFI_PAGES");
+        var folder = string.IsNullOrWhiteSpace(keep) ? test.Path("Pages") : Path.Combine(keep, $"uninstall-{language}-{scale}");
+        Assert.Equal(0, Run(test.Path(@"App\unins000.exe"), $"/CHECKPAGES=\"{folder}\" /CHECKSCALE={scale}"));
+
+        var bytes = File.ReadAllBytes(Path.Combine(folder, "00-uninstalling.png"));
+        Assert.Equal<byte>([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], bytes[..8]);
+        Assert.InRange(BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16)), 600 * scale / 100, 600 * scale / 100 + 60);
+
+        var list = File.ReadAllText(Path.Combine(folder, "pages.txt"));
+        Assert.Contains("Controls a person can reach that have no name: 0", list);
+        Assert.Contains($"Language: {language}" + (rightToLeft ? ", right to left" : ""), list);
+        Assert.Contains("Progress bar  \"", list);
+        Assert.DoesNotContain("Progress bar  \"\"", list);
+
+        // Nothing was removed.
+        Assert.True(File.Exists(test.Path(@"App\Notes.txt")));
+        Assert.True(File.Exists(test.Path(@"App\unins000.mfi")));
+
+        if (language != "en") return;
+
+        Assert.Contains("Window \"Sample Notes Uninstall\"", list);
+        Assert.Contains("Text          \"Uninstall Status\"", list);
+        Assert.Contains("Text          \"Please wait while Sample Notes is removed from your computer.\"", list);
+        Assert.Contains("Progress bar  \"Uninstalling Sample Notes...\"", list);
+    }
+
+    /// <summary>
+    /// An installation made by the test in its folder <c>App</c>: two files, a folder, a shortcut's file elsewhere,
+    /// the engine as its uninstaller, and the record that lists them.
+    /// </summary>
+    private static void Installation(TestInstaller test, string engine, string id, string keyPath, Language texts, bool registry = true)
+    {
+        var app = test.Path("App");
+        test.Write(@"App\Notes.txt", "notes");
+        test.Write(@"App\Program\Help\Index.txt", "help");
+        test.Write(@"Shortcuts\Sample Notes.lnk", "a shortcut stands here");
+        File.Copy(engine, test.Path(@"App\unins000.exe"), overwrite: true);
+
+        var items = new List<RecordItem>
+        {
+            new(RecordKind.File, test.Path(@"App\Notes.txt")),
+            new(RecordKind.File, test.Path(@"App\Program\Help\Index.txt")),
+            new(RecordKind.File, test.Path(@"Shortcuts\Sample Notes.lnk")),
+            new(RecordKind.Folder, app),
+            new(RecordKind.Folder, test.Path(@"App\Program")),
+            new(RecordKind.Folder, test.Path(@"App\Program\Help")),
+        };
+        if (registry)
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(keyPath);
+            key.SetValue("Kept", "not in the record");
+            key.SetValue("Folder", app);
+            using (var inner = key.CreateSubKey("Settings")) inner.SetValue("Colour", "teal");
+            items.Add(new RecordItem(RecordKind.RegistryValue, keyPath, RegistryRoot.Hkcu, "Folder"));
+            items.Add(new RecordItem(RecordKind.RegistryKey, keyPath + @"\Settings", RegistryRoot.Hkcu));
+        }
+
+        new UninstallRecord { AppId = id, AppName = "Sample Notes", AppFolder = app, AllUsers = false, Language = texts, Items = items }
+            .Write(test.Path(@"App\unins000.mfi"));
+    }
+
+    /// <summary>The uninstaller's texts in one of the languages of the sample <c>Wizard.iss</c>, as an installation
+    /// in that language saves them.</summary>
+    private static Language Texts(TestInstaller test, string language)
+    {
+        test.CopySample("Wizard");
+        Assert.Equal(PackageState.Good, InstallerPackage.Open(test.Compiled(test.Path("Wizard.iss")), out var package));
+        using (package) return Uninstaller.Texts(package!.Languages.Single(each => each.Name == language));
+    }
+
+    /// <summary>Whether a folder goes within a few seconds: the uninstaller's copy removes it after the uninstaller
+    /// has ended.  A folder that stays fails the test with what is in it.</summary>
+    private static bool Gone(string folder)
+    {
+        for (var tries = 0; tries < 100 && Directory.Exists(folder); tries++) Thread.Sleep(100);
+        Assert.True(!Directory.Exists(folder), "Still there: " + string.Join(", ", Directory.Exists(folder)
+            ? Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories).Select(Path.GetFileName)
+            : []));
+        return true;
+    }
+
+    /// <summary>Whether a program's file can be opened for writing within a few seconds, which it can't while the
+    /// program runs.</summary>
+    private static bool Deletable(string program)
+    {
+        for (var tries = 0; tries < 100; tries++)
+        {
+            try
+            {
+                using (new FileStream(program, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return true;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(100);
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The length of the data at the end of an installer: the heading has it, and the heading starts with
     /// its mark.</summary>
     private static int DataLength(byte[] installer)
@@ -132,9 +328,13 @@ public class EngineTests
     private static int Check(string program) => Run(program, "/CHECK");
 
     /// <summary>Runs a program with switches that show nothing, and gives its exit code.</summary>
-    private static int Run(string program, string switches)
+    /// <param name="temporary">A folder to be the program's temporary folder; left out, the computer's own.</param>
+    private static int Run(string program, string switches, string? temporary = null)
     {
-        using var process = Process.Start(new ProcessStartInfo(program, switches) { UseShellExecute = false })!;
+        var start = new ProcessStartInfo(program, switches) { UseShellExecute = false };
+        if (temporary is not null) start.Environment["TEMP"] = start.Environment["TMP"] = temporary;
+
+        using var process = Process.Start(start)!;
         Assert.True(process.WaitForExit(TimeSpan.FromSeconds(60)), $"'{program} {switches}' did not end.");
         return process.ExitCode;
     }

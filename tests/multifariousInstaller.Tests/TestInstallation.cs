@@ -85,6 +85,25 @@ internal sealed class TestPlaces : IInstallPlaces, IDisposable
     }
 }
 
+/// <summary>What a record needs that a test about something else doesn't care for.</summary>
+internal static class TestRecord
+{
+    /// <summary>A language as a record keeps one, written for the tests: a font, and two of the uninstaller's
+    /// texts.</summary>
+    public static Language Language(bool rightToLeft = false) => new()
+    {
+        Name = "en",
+        Options = new LanguageOptions("English", 0x0409, 0, rightToLeft,
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["DialogFontName"] = "Tahoma", ["DialogFontSize"] = "8" }),
+        Messages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ConfirmUninstall"] = "Remove %1?",
+            ["UninstalledAll"] = "%1 was removed.",
+        },
+        CustomMessages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+    };
+}
+
 /// <summary>Takes what an installation tells and asks, and answers as the test has it answer.</summary>
 internal sealed class TestEvents : IInstallEvents
 {
@@ -236,6 +255,61 @@ internal sealed class TestInstallation : IDisposable
         var result = Install(tasks);
         Assert.True(result.Outcome == InstallOutcome.Installed, $"{result.Outcome} {result.Refusal} {result.Error}");
         return result;
+    }
+
+    /// <summary>
+    /// Makes the installation folder and the uninstall entry look like those of an installation Inno Setup made:
+    /// its uninstaller, its record and its texts, each a file standing in for the real one, a file this installer
+    /// installs too, a file only the older version had, and the entry's values a later installer reads.
+    /// </summary>
+    public void LooksLikeInnoSetups()
+    {
+        Directory.CreateDirectory(AppFolder);
+        File.WriteAllText(App("unins000.exe"), "Inno Setup's uninstaller stands here.");
+        File.WriteAllText(App("unins000.dat"), "Inno Setup's record stands here.");
+        File.WriteAllText(App("unins000.msg"), "Inno Setup's uninstaller's texts stand here.");
+        File.WriteAllText(App("Notes.txt"), "An older version's notes.");
+        File.WriteAllText(App("Legacy.txt"), "From the older version.");
+
+        // The folders it made, which this installer finds there and so doesn't make: one inside the installation
+        // folder, and the Start menu folder.
+        Directory.CreateDirectory(App(@"Program\Help"));
+        File.WriteAllText(App(@"Program\Help\Index.txt"), "An older version's help.");
+        Directory.CreateDirectory(Group(""));
+        File.WriteAllText(Group("Sample Notes.lnk"), "An older version's shortcut stands here.");
+
+        var appId = UninstallEntry.AppId(Package.Script, new SetupConstants(Places, Language()));
+        using var key = Places.Root(RegistryRoot.Hkcu).CreateSubKey(UninstallEntry.KeyPath(appId));
+        key.SetValue("Inno Setup: App Path", AppFolder);
+        key.SetValue("Inno Setup: Icon Group", "Sample Notes");
+        key.SetValue("Inno Setup: Selected Tasks", "startup");
+        key.SetValue("Inno Setup: Deselected Tasks", "desktopicon");
+        key.SetValue("Inno Setup: Language", "nl");
+        key.SetValue("DisplayName", "Sample Notes version 1.0");
+        key.SetValue("UninstallString", "\"" + App("unins000.exe") + "\"");
+    }
+
+    /// <summary>Removes the installation from its record, as the uninstaller does: everything the record lists,
+    /// then the uninstaller's own files and the folders.</summary>
+    /// <returns>What could not be removed.</returns>
+    public List<string> Uninstall(Action<InstallProgress>? progress = null)
+    {
+        var record = UninstallRecord.Read(App(Installer.RecordName));
+        Assert.True(record is not null, "The installation has no record.");
+
+        var removed = Uninstaller.Run(record!, Places, progress);
+        var last = Uninstaller.Finish(record!);
+        return [.. removed.LeftBehind, .. last.LeftBehind];
+    }
+
+    /// <summary>Every file and folder under the test's places, relative to them, in an order that doesn't change.</summary>
+    public List<string> Paths()
+    {
+        var places = Path.Combine(Files.Folder, "Places");
+        return !Directory.Exists(places)
+            ? []
+            : [.. Directory.EnumerateFileSystemEntries(places, "*", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(places, path)).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>The key under one of the roots, which must be there.</summary>

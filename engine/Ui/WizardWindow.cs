@@ -515,13 +515,6 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
             return false;
         }
 
-        var request = choices.Request(package, places, language, setupProgram, parameters);
-        if (Installer.Refusal(request) == InstallRefusal.InnoSetupInstallation)
-        {
-            Box(EngineTexts.Refusal(InstallRefusal.InnoSetupInstallation), Win32.MbIconError);
-            return false;
-        }
-
         if (DestinationFolder.ExistsQuestion(texts, script, folder, previous) is { } exists && !Yes(exists, language.Message("DirExistsTitle"))) return false;
 
         var needed = package.Files.Sum(each => each.Size);
