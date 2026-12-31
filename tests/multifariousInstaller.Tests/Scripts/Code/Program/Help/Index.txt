@@ -1,0 +1,3 @@
+Help for Sample Notes
+
+A sample file in a folder of its own.

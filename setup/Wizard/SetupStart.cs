@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.Versioning;
 using MultifariousInstaller.Setup.Install;
+using MultifariousInstaller.Setup.Messages;
 using MultifariousInstaller.Setup.Script;
 
 namespace MultifariousInstaller.Setup.Wizard;
@@ -17,6 +18,10 @@ public static class SetupExit
     /// <summary>Cancelled before installing began.</summary>
     public const int CancelledBefore = 2;
 
+    /// <summary>A fatal error while moving on to installing: the script's code failed in
+    /// <c>CurStepChanged(ssInstall)</c>, as in an installer Inno Setup made (checked 31 December 2026).</summary>
+    public const int FailedPreparing = 3;
+
     /// <summary>A fatal error while installing.</summary>
     public const int FailedInstalling = 4;
 
@@ -29,6 +34,7 @@ public static class SetupExit
         InstallOutcome.Installed => Installed,
         InstallOutcome.Cancelled => CancelledInstalling,
         InstallOutcome.Failed => FailedInstalling,
+        InstallOutcome.StoppedByCode => FailedPreparing,
         _ => NotStarted,
     };
 }
@@ -38,19 +44,62 @@ public static class SetupExit
 public static class SetupStart
 {
     /// <summary>
-    /// Why setup won't install from a script yet, whatever the computer: it has <c>[Code]</c> or a <c>Check</c>,
-    /// which nothing runs, or it is not <c>PrivilegesRequired=lowest</c>, and setup can't ask for administrator
-    /// rights yet.  Inno Setup's default for <c>PrivilegesRequired</c> is <c>admin</c>, so a script without the
-    /// directive is refused too.
+    /// Why setup won't install from a script yet, whatever the computer: it is not
+    /// <c>PrivilegesRequired=lowest</c>, and setup can't ask for administrator rights yet.  Inno Setup's default for
+    /// <c>PrivilegesRequired</c> is <c>admin</c>, so a script without the directive is refused too.
     /// </summary>
-    public static InstallRefusal Refusal(ScriptModel script)
-    {
-        var refusal = Installer.Refusal(script);
-        if (refusal != InstallRefusal.None) return refusal;
-
-        return string.Equals(script.Directive("PrivilegesRequired"), "lowest", StringComparison.OrdinalIgnoreCase)
+    public static InstallRefusal Refusal(ScriptModel script) =>
+        string.Equals(script.Directive("PrivilegesRequired"), "lowest", StringComparison.OrdinalIgnoreCase)
             ? InstallRefusal.None
             : InstallRefusal.Privileges;
+
+    /// <summary>
+    /// The script's code for setup to run (TDD 4.6), with what it has of setup before the wizard's choices are
+    /// there: the command line, the log, and constants without an installation folder.  Null for a script without
+    /// code.
+    /// </summary>
+    /// <param name="messageBox">Shows what <c>MsgBox</c> is given, with Windows' numbers for the buttons, and gives
+    /// the number of the one pressed.</param>
+    /// <param name="show">Shows a failure in the code; null when message boxes are not shown.</param>
+    /// <exception cref="InvalidDataException">The code has an error, so the installer's data is not what the
+    /// compiler made.</exception>
+    public static SetupCode? Code(ScriptModel script, IInstallPlaces places, Language language, SetupCommandLine line, string program,
+        SetupLog log, Func<string, int, int> messageBox, Action<string>? show)
+    {
+        var host = new SetupCodeHost(places, program, line.Arguments)
+        {
+            Silent = line.Silent,
+            Expand = text => new SetupConstants(places, language, line.Parameters).Expand(text),
+            MessageBox = messageBox,
+            Log = text => log.Line("[Code] " + text),
+            MutexExists = MutexExists,
+        };
+        return SetupCode.From(script.Code, host, log.Line, show);
+    }
+
+    /// <summary>
+    /// The script's code for the uninstaller to run (TDD 4.6), from the installation's record: <c>{app}</c>,
+    /// <c>{group}</c> and the custom messages are the record's.  Null for a record without code.
+    /// </summary>
+    /// <param name="line">The uninstaller's command line.  The two switches an uninstaller gives its copy are not
+    /// among what <c>ParamCount</c> counts.</param>
+    /// <param name="program">The uninstaller in the installation folder, which is <c>ParamStr(0)</c>.</param>
+    /// <exception cref="InvalidDataException">The code has an error, so the record is not one setup wrote.</exception>
+    public static SetupCode? UninstallCode(UninstallRecord record, IInstallPlaces places, SetupCommandLine line, string program,
+        SetupLog log, Func<string, int, int> messageBox, Action<string>? show)
+    {
+        string[] own = ["/" + SetupCommandLine.CopyOfSwitch + "=", "/" + SetupCommandLine.StartedBySwitch + "="];
+        var host = new SetupCodeHost(places, program,
+            [.. line.Arguments.Where(argument => !own.Any(mark => argument.StartsWith(mark, StringComparison.OrdinalIgnoreCase)))])
+        {
+            Uninstalling = true,
+            Silent = line.Silent,
+            Expand = Uninstaller.Expander(record, places, line.Parameters),
+            MessageBox = messageBox,
+            Log = text => log.Line("[Code] " + text),
+            MutexExists = MutexExists,
+        };
+        return SetupCode.From(record.Code, host, log.Line, show);
     }
 
     /// <summary>The mutexes <c>AppMutex</c> names, which can be several with commas between them.</summary>

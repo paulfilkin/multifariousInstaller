@@ -135,6 +135,29 @@ public sealed class WizardChoices
         else ticked.Remove(task);
     }
 
+    /// <summary><c>WizardSelectTasks</c> (TDD 4.6): ticks the tasks named, with commas between them, unticks one
+    /// that has <c>!</c> before it, and leaves the others as they are.  A name that is none of the script's tasks
+    /// is passed over, as an installer Inno Setup made passes it over (checked 31 December 2026).</summary>
+    public void SelectTasks(string tasks) =>
+        Tick(tasks.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    /// <summary><c>WizardIsTaskSelected</c> (TDD 4.6): whether the ticked tasks meet a task's name, or names with
+    /// <c>not</c>, <c>and</c> and <c>or</c>, as a <c>Tasks</c> parameter has them.  A name that is none of the
+    /// script's tasks is not ticked.  Text that can't be read gives false.</summary>
+    public bool IsTaskSelected(string tasks) =>
+        Condition.Parse(tasks, check: false, default, []) is { } condition && condition.Evaluate(ticked.Contains);
+
+    /// <summary>Gives a script's code these choices (TDD 4.6): the tasks, and <c>{app}</c> and <c>{group}</c> as
+    /// they are chosen when the code asks.</summary>
+    public void GiveTo(SetupCode? code, IInstallPlaces places, Language language, IReadOnlyDictionary<string, string>? parameters)
+    {
+        if (code is null) return;
+
+        code.Host.SelectTasks = SelectTasks;
+        code.Host.IsTaskSelected = IsTaskSelected;
+        code.Host.Expand = text => new SetupConstants(places, language, parameters) { AppFolder = AppFolder, GroupName = GroupName }.Expand(text);
+    }
+
     /// <summary>The tasks as the page shows them: a group for each run of tasks with one <c>GroupDescription</c>.</summary>
     public IReadOnlyList<TaskGroup> TaskGroups()
     {

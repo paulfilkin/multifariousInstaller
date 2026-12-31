@@ -26,19 +26,16 @@ public static class Installer
     /// <summary>The installation's record, beside the uninstaller (TDD 5.3).</summary>
     public const string RecordName = "unins000.mfi";
 
-    /// <summary>Why setup can't install from a script yet, whatever the computer: it has something nothing runs.</summary>
-    public static InstallRefusal Refusal(ScriptModel script)
-    {
-        if (script.Code.Any(line => line.Text.Trim().Length > 0)) return InstallRefusal.Code;
-        if (script.Run.Any(entry => entry.Check is not null)) return InstallRefusal.Check;
-        return InstallRefusal.None;
-    }
+    /// <summary>Whether a script has anything for <c>[Code]</c> to do: code, or a <c>Check</c> that asks a function
+    /// in it.</summary>
+    public static bool HasCode(ScriptModel script) =>
+        script.Code.Any(line => line.Text.Trim().Length > 0) || script.Run.Any(entry => entry.Check is not null);
 
     /// <summary>Makes the installation.  It doesn't throw for what goes wrong while installing: the result has it.</summary>
     public static InstallResult Run(InstallRequest request, IInstallEvents events, CancellationToken cancellation = default)
     {
-        var refusal = Refusal(request.Package.Script);
-        if (refusal != InstallRefusal.None) return new InstallResult(InstallOutcome.Refused) { Refusal = refusal };
+        // A Check that nothing can ask is not passed over.
+        if (request.Code is null && HasCode(request.Package.Script)) return new InstallResult(InstallOutcome.Refused) { Refusal = InstallRefusal.Code };
 
         return new Installation(request, events, cancellation).Run();
     }
@@ -116,6 +113,14 @@ public static class Installer
             Log($"Installing into {appFolder}");
             Log(request.NoIcons && script.Flag("AllowNoIcons", whenNotSet: false) ? "No Start menu folder" : $"Start menu folder: {request.GroupName}");
             Log(request.Tasks.Count > 0 ? "Tasks: " + string.Join(", ", request.Tasks) : "Tasks: none");
+
+            // CurStepChanged(ssInstall).  Code that fails here ends setup with nothing changed, as it does in an
+            // installer Inno Setup made (checked 31 December 2026).
+            if (request.Code is { } code && !code.Installing())
+            {
+                Log("The script's code failed before anything was installed, so nothing is installed");
+                return new InstallResult(InstallOutcome.StoppedByCode);
+            }
 
             try
             {
@@ -617,8 +622,11 @@ public static class Installer
 
             // An upgrade adds to the record that is there, so what an earlier version installed is still removed.
             // The uninstaller has no installer's data, so the record has its texts, in this installation's language.
+            // The uninstaller runs the script's code too, so the record has its lines and the custom messages its
+            // constants can ask for (TDD 5.3).
             var appId = UninstallEntry.AppId(script, constants);
             var recordPath = Path.Combine(appFolder, RecordName);
+            var hasCode = script.Code.Any(line => line.Text.Trim().Length > 0);
             var record = new UninstallRecord
             {
                 AppId = appId,
@@ -626,8 +634,10 @@ public static class Installer
                 AppFolder = appFolder,
                 AllUsers = request.Places.AllUsers,
                 ChangesAssociations = script.Flag("ChangesAssociations", whenNotSet: false),
-                Language = Uninstaller.Texts(request.Language),
+                GroupName = request.GroupName,
+                Language = Uninstaller.Texts(request.Language, customMessages: hasCode),
                 Items = items,
+                Code = hasCode ? script.Code : [],
             }.After(UninstallRecord.Read(recordPath));
             SaveFile(recordPath, record.Write);
             Log($"Saved the installation's record {recordPath}");
@@ -684,55 +694,83 @@ public static class Installer
         /// <summary>
         /// Runs the <c>[Run]</c> entries that aren't <c>postinstall</c>, and gives the ones that are, for the last
         /// page.  A silent installation has no last page: it leaves out the entries marked <c>skipifsilent</c> and
-        /// runs the <c>postinstall</c> ones that are left, as an installer Inno Setup made does (checked 31 December
-        /// 2026).  A program that can't be started is reported and the rest still run.
+        /// runs the <c>postinstall</c> ones that are left.  A program that can't be started is reported and the rest
+        /// still run.  The order is the one an installer Inno Setup made keeps (checked 31 December 2026): the
+        /// entries that aren't <c>postinstall</c>, each one's <c>Check</c> asked as its turn comes; then
+        /// <c>CurStepChanged(ssPostInstall)</c>; then the <c>Check</c> of each <c>postinstall</c> entry; and in a
+        /// silent installation <c>CurPageChanged(wpFinished)</c>, where a wizard would show its last page, and then
+        /// those programs.
         /// </summary>
         private List<ProgramToRun> Programs()
         {
-            var after = new List<ProgramToRun>();
             var announced = false;
 
-            foreach (var entry in script.Run)
+            void Start(ProgramToRun program)
             {
-                if (request.Silent && entry.Flags.HasFlag(RunFlags.SkipIfSilent))
-                {
-                    Log($"Left out {entry.Filename}: skipifsilent, in a silent installation ([Run])");
-                    continue;
-                }
-
-                string filename;
-                try
-                {
-                    filename = constants.Expand(entry.Filename);
-                }
-                catch (InvalidOperationException error)
-                {
-                    Log($"Could not work out {entry.Filename}: {OneLine(error.Message)} ([Run])");
-                    events.Notice(error.Message);
-                    continue;
-                }
-
-                var description = entry.Description is { Length: > 0 } given ? Expanded(given) : Text("RunEntryExec", Path.GetFileName(filename));
-                var program = new ProgramToRun(filename, description, entry.Flags.HasFlag(RunFlags.NoWait));
-
-                if (entry.Flags.HasFlag(RunFlags.PostInstall) && !request.Silent)
-                {
-                    Log($"Kept for the last page: {filename} ([Run], postinstall)");
-                    after.Add(program);
-                    continue;
-                }
-
                 if (!announced) events.Status(Text("StatusRunProgram"));
                 announced = true;
 
                 var start = request.Start(program);
-                Log(!start.Started ? $"Could not start {filename} ([Run])"
-                    : start.ExitCode is { } code ? string.Create(CultureInfo.InvariantCulture, $"Ran {filename}: exit code {code} ([Run])")
-                    : $"Started {filename}, not waited for ([Run])");
-                if (!start.Started) events.Notice(Text("ErrorExecutingProgram", filename));
+                Log(!start.Started ? $"Could not start {program.Filename} ([Run])"
+                    : start.ExitCode is { } code ? string.Create(CultureInfo.InvariantCulture, $"Ran {program.Filename}: exit code {code} ([Run])")
+                    : $"Started {program.Filename}, not waited for ([Run])");
+                if (!start.Started) events.Notice(Text("ErrorExecutingProgram", program.Filename));
             }
 
-            return after;
+            foreach (var entry in script.Run.Where(entry => !entry.Flags.HasFlag(RunFlags.PostInstall)))
+            {
+                if (Program(entry) is { } program) Start(program);
+            }
+
+            request.Code?.Installed();
+
+            var after = new List<ProgramToRun>();
+            foreach (var entry in script.Run.Where(entry => entry.Flags.HasFlag(RunFlags.PostInstall)))
+            {
+                if (Program(entry) is { } program) after.Add(program);
+            }
+
+            if (!request.Silent)
+            {
+                foreach (var program in after) Log($"Kept for the last page: {program.Filename} ([Run], postinstall)");
+                return after;
+            }
+
+            request.Code?.PageChanged(CodePages.Finished);
+            foreach (var program in after) Start(program);
+            return [];
+        }
+
+        /// <summary>A <c>[Run]</c> entry as the program to start, or null for one that is left out: marked
+        /// <c>skipifsilent</c> in a silent installation, or with a <c>Check</c> that gives False.</summary>
+        private ProgramToRun? Program(RunEntry entry)
+        {
+            if (request.Silent && entry.Flags.HasFlag(RunFlags.SkipIfSilent))
+            {
+                Log($"Left out {entry.Filename}: skipifsilent, in a silent installation ([Run])");
+                return null;
+            }
+
+            if (entry.Check is { } check && !check.Evaluate(function => request.Code!.Check(function)))
+            {
+                Log($"Left out {entry.Filename}: its Check gave False ([Run])");
+                return null;
+            }
+
+            string filename;
+            try
+            {
+                filename = constants.Expand(entry.Filename);
+            }
+            catch (InvalidOperationException error)
+            {
+                Log($"Could not work out {entry.Filename}: {OneLine(error.Message)} ([Run])");
+                events.Notice(error.Message);
+                return null;
+            }
+
+            var description = entry.Description is { Length: > 0 } given ? Expanded(given) : Text("RunEntryExec", Path.GetFileName(filename));
+            return new ProgramToRun(filename, description, entry.Flags.HasFlag(RunFlags.NoWait));
         }
 
         // Small things

@@ -392,8 +392,8 @@ public class InstallTests
 
         // The layout's number comes after the mark, and the SHA-256 of everything before it is at the end.
         var bytes = File.ReadAllBytes(path);
-        Assert.Equal(2, BitConverter.ToInt32(bytes, 8));
-        foreach (var layout in new[] { 1, 3 })
+        Assert.Equal(3, BitConverter.ToInt32(bytes, 8));
+        foreach (var layout in new[] { 1, 2, 4 })
         {
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), layout);
             System.Security.Cryptography.SHA256.HashData(bytes.AsSpan(0, bytes.Length - 32)).CopyTo(bytes.AsSpan(bytes.Length - 32));
@@ -767,10 +767,11 @@ public class InstallTests
         }
     }
 
-    // What setup won't install
+    // What is not installed: a script with [Code], asked for without what runs the code.  Setup always gives it
+    // (TDD 4.6), so this is a request made wrongly, and nothing is passed over.
 
     [Fact]
-    public void AScriptWithCode_IsNotInstalled()
+    public void AScriptWithCode_IsNotInstalled_WithoutWhatRunsIt()
     {
         using var test = TestInstallation.Of(TestInstallation.Setup + """
 
@@ -793,7 +794,7 @@ public class InstallTests
     }
 
     [Fact]
-    public void AScriptWithACheck_IsNotInstalled()
+    public void AScriptWithACheck_IsNotInstalled_WithoutWhatAsksIt()
     {
         using var test = TestInstallation.Of(TestInstallation.Setup + """
 
@@ -802,21 +803,27 @@ public class InstallTests
 
             [Run]
             Filename: "{app}\A.txt"; Check: IsWanted
+
+            [Code]
+            function IsWanted: Boolean;
+            begin
+              Result := True;
+            end;
             """, ("A.txt", "a"));
 
         var result = test.Install();
 
-        Assert.Equal((InstallOutcome.Refused, InstallRefusal.Check), (result.Outcome, result.Refusal));
-        Assert.Equal(InstallRefusal.Check, Installer.Refusal(test.Package.Script));
+        Assert.Equal((InstallOutcome.Refused, InstallRefusal.Code), (result.Outcome, result.Refusal));
+        Assert.True(Installer.HasCode(test.Package.Script));
         Assert.False(Directory.Exists(test.AppFolder));
     }
 
     [Fact]
-    public void TheSample_HasNothingSetupWontInstall()
+    public void TheSample_HasNoCode()
     {
         using var test = TestInstallation.Sample();
 
-        Assert.Equal(InstallRefusal.None, Installer.Refusal(test.Package.Script));
+        Assert.False(Installer.HasCode(test.Package.Script));
     }
 
     // An installation Inno Setup made

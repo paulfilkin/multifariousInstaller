@@ -50,8 +50,6 @@ internal static class EngineTexts
     /// <summary>Why setup won't install from an installer yet.</summary>
     public static string Refusal(InstallRefusal refusal) => refusal switch
     {
-        InstallRefusal.Code or InstallRefusal.Check =>
-            "This installer's script has a [Code] section, which this version of setup can't run yet.",
         InstallRefusal.Privileges =>
             "This installer installs for all users, which needs administrator rights. " +
             "This version of setup can't ask for them yet.",

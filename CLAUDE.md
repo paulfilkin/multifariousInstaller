@@ -28,13 +28,14 @@ multifariousInstaller\            the application: WPF, net10.0-windows
   Ui\ScreenshotRunner.cs, AccessibilityReport.cs           the checks' pictures and report
 engine\                           the setup engine: NativeAOT, no packages; uses the setup library
   Program.cs                      start; its installer's data found and checked; the log; the language; the wizard or a silent installation
-  UninstallProgram.cs             the engine as an uninstaller: the question, the copy in the temporary folder (TDD 5.3)
+  UninstallProgram.cs             the engine as an uninstaller: the copy in the temporary folder, the script's code, the question (TDD 5.3)
   EngineTexts.cs                  the engine's own texts, in English (TDD 5)
   SelfCheck.cs, Win32.cs          the self-check (/CHECK); Windows functions
   Ui\WizardWindow.cs              the wizard: header, a page's controls, buttons; the installation's thread (TDD 5.1)
   Ui\LanguageDialog.cs            the language dialog
   Ui\SilentUi.cs                  what a silent installation shows: message boxes, the wizard's Installing page alone (TDD 6.2)
   Ui\UninstallWindow.cs           the uninstaller's window: header, status, progress bar
+  Ui\CodeBoxes.cs                 the message boxes a script's code asks for, and the one for code that fails
   Ui\Windows.cs, Look.cs          window classes, message loop, controls; fonts, colours and sizes at one scale
   Ui\ScrollPanel.cs, FolderPicker.cs   the tasks' scrolling panel; Windows' folder picker
   Ui\PagePictures.cs, Picture.cs  /CHECKPAGES: each page's picture and pages.txt; a window as a PNG (TDD 9.2)
@@ -43,6 +44,10 @@ setup\                            the setup library: no UI, no packages, NativeA
   Script\Preprocessor.cs, ParameterLine.cs, SetupDirectives.cs, Constants.cs, Condition.cs
   Script\ScriptModel.cs, Origin.cs, ScriptError.cs, ScriptText.cs
   Script\ScriptErrors.cs          every script error's id and text
+  Code\ScriptCode.cs              reads a script's [Code] into a program, or gives every error (TDD 4.6)
+  Code\CodeLexer.cs, CodeParser.cs, CodeTree.cs, CodeChecker.cs   the code's words, its tree and its checks
+  Code\CodeSupport.cs, CodeOperators.cs   the types, support functions, constants and events; the operators
+  Code\CodeRunner.cs, ICodeHost.cs, CodeFailure.cs   the interpreter, what it asks of setup, code that fails while it runs
   Messages\SetupLanguages.cs      gives a script's languages their texts, or every error (TDD 4.5)
   Messages\MessageFile.cs, Language.cs, LanguageOptions.cs
   Compile\SetupCompiler.cs        makes an installer from a script, or gives every error (TDD 7.1)
@@ -56,6 +61,7 @@ setup\                            the setup library: no UI, no packages, NativeA
   Install\UninstallEntry.cs, UninstallRecord.cs               the uninstall entry (TDD 10) and unins000.mfi (TDD 5.3)
   Install\Uninstaller.cs          removes an installation from its record; the copy in the temporary folder (TDD 5.3)
   Install\SetupLog.cs             the log setup and the uninstaller write (TDD 6.5)
+  Install\SetupCode.cs            a script's code in setup and the uninstaller: what it is given, its events, its log lines (TDD 5.2)
   Wizard\WizardPages.cs, WizardChoices.cs, WizardTexts.cs     the pages a script calls for, what is chosen, the texts (TDD 5.1)
   Wizard\DestinationFolder.cs     the checks of a folder and of a Start menu folder's name
   Wizard\SetupLanguage.cs, SetupCommandLine.cs, SetupStart.cs   setup's language, its switches (TDD 6.1), its refusals, AppMutex and exit codes
@@ -66,6 +72,7 @@ tests\multifariousInstaller.Tests\   unit tests for the library
   Scripts\Compile\                the files the sample script Compile.iss makes an installer from
   Scripts\Install\                the files the sample script Install.iss installs
   Scripts\Wizard\                 the files the sample script Wizard.iss installs
+  Scripts\Code\                   the files the sample script Code.iss installs
   TestInstaller.cs                a folder in the temporary folder for a test that compiles; the stand-in engine
   TestInstallation.cs             folders and a registry key of a test's own, for a test that installs
   BundledFiles.sha256             each bundled file's SHA-256
@@ -76,7 +83,7 @@ Docs\CHANGELOG_multifariousInstaller.md
 Releases\                         installers; untracked
 ```
 
-Planned, not made yet (TDD 3): in `setup\`, the Pascal subset; `cli\` (command-line compiler).
+Planned, not made yet (TDD 3): `cli\` (command-line compiler).
 
 The interface files under `Ui\` came from vocabula and are kept close to it.  A fix to one of them is worth making in both.
 
@@ -94,11 +101,11 @@ The tests (TDD 9.1):
 dotnet test --project tests\multifariousInstaller.Tests -p:TreatWarningsAsErrors=true
 ```
 
-One test reads real scripts from the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and is skipped without it.  `CLAUDE.local.md` has the value for this computer.  Run the tests with it set before saying a change to the reader is done, and report a skipped test as skipped.
+One test reads real scripts from the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and is skipped without it.  `CLAUDE.local.md` has the value for this computer.  It reads and checks each script's `[Code]` too.  Run the tests with it set before saying a change to the reader or the Pascal subset is done, and report a skipped test as skipped.
 
-Five more tests run the published engine: two compile a sample with it and run the result, one with `/CHECK` and one with `/CHECKPAGES` (below), two run it as an uninstaller, one removing an installation the test made in its own folder and one with `/CHECKPAGES`, and one installs silently and uninstalls (below).  They take the engine's path from the `MFI_ENGINE` environment variable and are skipped without it.  Publish the engine (below) and run the tests with it set before saying a change to the compiler, an installer's data, the wizard, a silent installation, the uninstaller or the engine is done.  The other compiler tests use the tests' own program as the engine, and compile in a folder of their own in the temporary folder.
+Six more tests run the published engine: two compile a sample with it and run the result, one with `/CHECK` and one with `/CHECKPAGES` (below), two run it as an uninstaller, one removing an installation the test made in its own folder and one with `/CHECKPAGES`, one installs silently and uninstalls, and one installs the sample `Code.iss` silently and uninstalls it, reading the code's events from the logs (below).  They take the engine's path from the `MFI_ENGINE` environment variable and are skipped without it.  Publish the engine (below) and run the tests with it set before saying a change to the compiler, an installer's data, the wizard, a silent installation, the uninstaller, the Pascal subset or the engine is done.  The other compiler tests use the tests' own program as the engine, and compile in a folder of their own in the temporary folder.
 
-The installation and uninstallation tests install into folders under the temporary folder and registry keys under `HKCU\Software\multifariousInstaller.Tests`, and remove both.  They touch nothing of the computer's own.  One test is the exception, and runs only with `MFI_ENGINE` set: the silent installation by the published engine is a real one, of a script written in the test, into the test's own folder with `/DIR`.  Its uninstall entry is in the registry of whoever runs it, under an id made for that run, and the test removes it whatever happens.  The engine calls the installation code, the uninstaller and the wizard's half of the library, so publishing the engine compiles them with NativeAOT: it must publish with no trim or AOT warning.
+The installation and uninstallation tests install into folders under the temporary folder and registry keys under `HKCU\Software\multifariousInstaller.Tests`, and remove both.  They touch nothing of the computer's own.  Two tests are the exception, and run only with `MFI_ENGINE` set: the silent installations by the published engine are real ones, of a script written in the test and of the sample `Code.iss`, each into the test's own folder with `/DIR`.  Each one's uninstall entry is in the registry of whoever runs it, under an id made for that run, and the test removes it whatever happens.  The engine calls the installation code, the uninstaller, the Pascal subset and the wizard's half of the library, so publishing the engine compiles them with NativeAOT: it must publish with no trim or AOT warning.
 
 The wizard's window and the uninstaller's are checked by their pictures.  With `MFI_PAGES` naming a folder, the `/CHECKPAGES` tests keep each run's pictures and `pages.txt` there, in a folder named for the language and scale (`uninstall-` before them for the uninstaller's), with the sample installer beside them.  Look at the pictures, in English and Arabic at 100 % and 150 %, after a change to anything in `engine\Ui\`.  They show a folder in the profile of whoever ran them, so they stay out of the repository.
 
@@ -128,9 +135,9 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - The repository is public, under the MIT licence.  Write every file, commit, issue and pull request to the public-repository rules from the start: no people's names, no local paths, no private projects by name, and real scripts stay off the repository.
 - No packages without asking.  The application, the engine and the library have none.  Agreed for the tests project only: `xunit.v3`, `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk` (TDD 9.1).
 - A script error's text goes in `setup\Script\ScriptErrors.cs` with an id of its own, never in the code that finds it.  It names the feature; its `Origin` names the file and line.
-- A directive, parameter, flag or constant added to the reader goes into a sample script in `tests\multifariousInstaller.Tests\Scripts\` too, and a `[LangOptions]` entry into `Scripts\Messages\Sample.isl`.  A test fails when a directive or a constant has none.  Sample scripts are written for the tests: never copy from a real one.
+- A directive, parameter, flag or constant added to the reader goes into a sample script in `tests\multifariousInstaller.Tests\Scripts\` too, and a `[LangOptions]` entry into `Scripts\Messages\Sample.isl`.  A test fails when a directive or a constant has none.  A type, support function, constant or event added to the Pascal subset goes into `Scripts\Code.iss`, and a test fails when one has none.  Sample scripts are written for the tests: never copy from a real one.
 - The files in `setup\Bundled\` are Inno Setup's, byte for byte: never edit, reformat or re-save one, and copy them only with a command that copies bytes.  A test compares each with `BundledFiles.sha256`.  A newer version replaces the files, that list and the version in `ThirdPartyNotices.txt` in one branch (TDD 11).
-- Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from the English ones in `engine\EngineTexts.cs`: what it reports when it has no installer data, what the uninstaller reports when its record is missing or damaged, the list of switches `/HELP` shows, and, until the part each names is built, why it won't install (TDD 5).  The uninstaller's other texts come from its record, where the installation saved them in its language.  The log's lines are English too, and are written where the thing they report is done (TDD 6.5).  Add none without agreeing it.
+- Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from the English ones in `engine\EngineTexts.cs`: what it reports when it has no installer data, what the uninstaller reports when its record is missing or damaged, the list of switches `/HELP` shows, and, until the part each names is built, why it won't install (TDD 5).  The uninstaller's other texts come from its record, where the installation saved them in its language.  The log's lines are English too, and are written where the thing they report is done (TDD 6.5), and so is what is reported when a script's `[Code]` fails while it runs, which is in `setup\Code\CodeFailure.cs` (TDD 4.6).  Add none without agreeing it.
 - Colours only through `DynamicResource` from `Ui\Themes\*.xaml`; a new key goes in all three palettes.
 - Every window: `UiKit.Typeface(this)`, `LanguageManager.Prepare(this)`, `ThemeManager.ApplyTitleBar(this)`, and `Zoom.Prepare(this)` last.  Never set `FontFamily` to a face; use the `UiFont`, `DisplayFont` and `CodeFont` resources.
 - Messages through `MessageDialog.Show`, never `MessageBox.Show`.
@@ -150,9 +157,12 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - A message box with only an OK button gives that button Cancel's number (2), not OK's.  A script that drives one presses the button by its text.
 - Windows draws a right-to-left window into a picture mirrored, letters and all (`PrintWindow`).  `engine\Ui\Picture.cs` turns the rows back; a picture taken any other way needs the same.
 - Never compile a real project's script into its own output folder: the installer replaces the one there.  Give the compiler another output folder (`CompileRequest.OutputFolder`).
+- A script that drives an installer passes its switches as a list (`ProcessStartInfo.ArgumentList`), never as one string put together with quotes inside it.  A string built that way in PowerShell lost `/DIR` and `/LOG` (31 December 2026), and the installer installed into its default folder in the profile.  Check that the log, or the folder, is where it was asked for before the next step.
+- A script whose `[Code]` ends a running program by name (`taskkill /IM`) ends the real one too.  A copy made for a check has another program name, mutex and settings folder as well as another `AppId`, and its desktop and start-up shortcuts moved into its own folder.
+- An uninstaller's question is asked by its copy in the temporary folder, after the script's `InitializeUninstall` (TDD 5.3).  So a check that answers No leaves a copy there too.
 - Windows' resource functions rewrite the end of a program, so the compiler sets the icon and version details before it adds the installer's data, never after.
 - A program started from the Claude desktop app's terminal sees a redirected `%AppData%`.  Use `--settings <file>` with a scratch file there, and never write the real settings from it.
-- The shell Claude runs commands in, in the Claude desktop app, has a private copy of the registry under `HKCU` (seen 31 December 2026).  An installer or a test run from it writes its uninstall entry and its keys there, and the real registry is left alone.  It could not see an uninstall entry written by an installer run from a person's own terminal, though it saw the files.  So a check from that shell that an entry is there, has gone or is unchanged is a check of the copy: run `reg query` in the person's terminal for the real one.- Inno Setup's help at `jrsoftware.org/ishelp/index.php?topic=<name>` returns an empty frame to a fetch.  The text is at `jrsoftware.org/ishelp/topic_<name>.htm`, for example `topic_setupexitcodes.htm` and `topic_setupcmdline.htm`.
+- The shell Claude runs commands in, in the Claude desktop app, has a private copy of the registry under `HKCU` (seen 31 December 2026).  An installer or a test run from it writes its uninstall entry and its keys there, and the real registry is left alone.  It could not see an uninstall entry written by an installer run from a person's own terminal, though it saw the files.  So a check from that shell that an entry is there, has gone or is unchanged is a check of the copy: run `reg query` in the person's terminal for the real one.
 - Inno Setup's help at `jrsoftware.org/ishelp/index.php?topic=<name>` returns an empty frame to a fetch.  The text is at `jrsoftware.org/ishelp/topic_<name>.htm`, for example `topic_setupexitcodes.htm` and `topic_setupcmdline.htm`.
 - `--screenshot` and `--a11y-report` read no settings and write no log.  A run that fails writes `<file>.error.txt` beside the file asked for.
 - Designated Driver counts an untracked file as an uncommitted change and won't update branches until the tree is clean.  Keep a draft that isn't ready to commit in an ignored folder, or list it in `.git\info\exclude`.

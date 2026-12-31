@@ -503,7 +503,7 @@ public class SilentTests
     }
 
     [Fact]
-    public void AScriptSetupWontInstallFrom_EndsWithExitCode1()
+    public void AScriptWithCode_AndNothingToRunIt_EndsWithExitCode1()
     {
         using var test = TestInstallation.Of(TestInstallation.Setup + """
             [Files]

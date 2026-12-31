@@ -189,6 +189,14 @@ internal sealed class TestInstallation : IDisposable
         return new TestInstallation(files, files.Path("Install.iss"), allUsers);
     }
 
+    /// <summary>Another of the sample scripts, by its name without <c>.iss</c>, with its files.</summary>
+    public static TestInstallation Sample(string name)
+    {
+        var files = TestInstaller.Empty();
+        files.CopySample(name);
+        return new TestInstallation(files, files.Path(name + ".iss"), allUsers: false);
+    }
+
     /// <summary>A script a test writes, with the text files it installs.</summary>
     public static TestInstallation Of(string script, params (string Name, string Text)[] sources) => Of(script, null, sources);
 

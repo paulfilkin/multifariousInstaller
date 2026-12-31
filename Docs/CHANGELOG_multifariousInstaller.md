@@ -5,6 +5,15 @@
 - The application opens with its top bar, menu (About, Exit) and status bar, in light, dark and high-contrast themes,
   with zoom.  Scripts can't be opened or compiled yet.
 - The application has an icon of its own: a cube of blocks in a roundel with a ribbon round it.
+- A script's `[Code]` is run, in setup and in the uninstaller: the Pascal the projects' scripts use, with the events
+  `InitializeSetup`, `DeinitializeSetup`, `CurPageChanged`, `CurStepChanged`, `InitializeUninstall` and
+  `CurUninstallStepChanged`, `Check:` functions on `[Run]` entries, functions imported from Windows' own libraries,
+  and the support functions those scripts call, in the order an installer Inno Setup made calls them.  So a script
+  can tick tasks from its own switches in a silent installation, close its running program before setup looks for
+  it, and ask its own question when it is uninstalled.  The compiler checks the code: a name, statement, function or
+  event that isn't supported stops the compile with its line.  Code that fails while it runs is reported with its
+  line and logged; when that happens as installing begins, setup ends with exit code 3 and nothing installed.
+  `/LOG` has a line for each event, each `Log()`, each message box and each program the code starts.
 - An installer installs silently.  `/SILENT` shows the progress window alone and `/VERYSILENT` no window; with
   `/SUPPRESSMSGBOXES` no message box is shown and each question takes a fixed answer.  `/DIR`, `/GROUP`, `/NOICONS`,
   `/TASKS` and `/MERGETASKS` choose the folder, the Start menu folder and the tasks, over the earlier installation's
@@ -22,8 +31,7 @@
   that are empty), and then itself and the installation folder, in the installation's language.  `/SILENT` asks
   nothing, `/VERYSILENT` shows nothing, and `/SUPPRESSMSGBOXES` and `/NORESTART` are accepted.  Exit code 0
   when uninstalled, 2 when the answer was No, 1 when the installation's record is missing or damaged.  A file that
-  can't be deleted is left and the rest still goes.  `[Code]` is not run, and an installation for all users is not
-  made yet.
+  can't be deleted is left and the rest still goes.  An installation for all users is not made yet.
 - An installer installs over an installation Inno Setup made and takes it over: the same folder, Start menu folder,
   tasks and uninstall entry, with its own uninstaller in place of Inno Setup's.  A file only the older version
   installed is left when the application is uninstalled.
@@ -34,8 +42,7 @@
   for it, in the installer's languages, right-to-left ones included.  The pages are Windows' own controls: they scale
   with the monitor, work from the keyboard and are read by a screen reader.  Setup ends with Inno Setup's exit codes:
   0 installed, 2 cancelled before installing, 5 cancelled while installing, 4 failed, 1 not started.  `/LANG=name`
-  chooses the language.  Setup doesn't yet install for all users or from a script with `[Code]`: it names the reason
-  and ends with exit code 1.
+  chooses the language.  Setup doesn't yet install for all users: it names the reason and ends with exit code 1.
 - `/CHECKPAGES="folder"` on an installer saves a picture of every page of its wizard and a list of each page's
   controls with the names a screen reader is given, and installs nothing.
 - The setup library installs from an installer's data: `[InstallDelete]`, the files, the shortcuts, the registry

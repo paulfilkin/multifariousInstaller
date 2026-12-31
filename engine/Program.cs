@@ -1,4 +1,5 @@
 using MultifariousInstaller.Engine.Ui;
+using MultifariousInstaller.Setup.Code;
 using MultifariousInstaller.Setup.Install;
 using MultifariousInstaller.Setup.Messages;
 using MultifariousInstaller.Setup.Package;
@@ -12,8 +13,9 @@ namespace MultifariousInstaller.Engine;
 /// (TDD 7.2).  With good data it chooses setup's language, asking where the script calls for it, and shows the
 /// wizard (TDD 5.1), which installs; with <c>/SILENT</c> or <c>/VERYSILENT</c> it installs with no wizard (TDD 6.2).
 /// With no data, with data that is damaged, or with an installer it can't install from yet, it reports why and ends
-/// with Setup's exit code for failing to start (TDD 6.4).  With no data and an installation's record beside it, it
-/// is that installation's uninstaller (TDD 5.3).
+/// with Setup's exit code for failing to start (TDD 6.4).  A script's <c>[Code]</c> is told of setup's start before
+/// anything is shown, and of its end however it ends (TDD 4.6).  With no data and an installation's record beside
+/// it, it is that installation's uninstaller (TDD 5.3).
 /// </summary>
 internal static class Program
 {
@@ -103,17 +105,51 @@ internal static class Program
 
         log.Line($"Language: {language.Name}");
 
-        // A running copy of the program (TDD 6.3).
-        var texts = new WizardTexts(script, language, new SetupConstants(places, language, line.Parameters));
-        Func<string, string, bool>? ask = line.SuppressMessageBoxes
-            ? null
-            : (text, caption) => Win32.MessageBox(0, text, caption, Win32.MbOkCancel | Win32.MbIconError | Win32.MbSetForeground | SilentUi.Reading(language)) == Win32.IdOk;
-        if (!SetupStart.NoCopyRuns(script, texts, ask, log)) return SetupExit.NotStarted;
+        // The script's code (TDD 4.6).  The compiler makes no installer from code with an error in it.
+        var boxes = new CodeBoxes(language.Message("SetupAppTitle"), SilentUi.Reading(language));
+        SetupCode? code;
+        try
+        {
+            code = SetupStart.Code(script, places, language, line, program, log, boxes.Ask, line.SuppressMessageBoxes ? null : boxes.Failure);
+        }
+        catch (InvalidDataException error)
+        {
+            log.Line("The installer's [Code] can't be read: " + SetupLog.OneLine(error.Message));
+            return Stop(line, EngineTexts.Damaged);
+        }
 
-        return line.Silent
-            ? SilentSetup.Run(new SilentInstallation(package, places, language, previous, line, program),
-                new SilentUi(package, places, language, previous, line, program, log), log)
-            : new WizardWindow(package, places, language, previous, line, program, log).Run();
+        try
+        {
+            // InitializeSetup comes before the look for a running copy, and is not reported when it gives False.
+            if (code is not null && !code.InitializeSetup())
+            {
+                log.Line("InitializeSetup did not give True, so setup ends");
+                return SetupExit.NotStarted;
+            }
+
+            // A running copy of the program (TDD 6.3).
+            var texts = new WizardTexts(script, language, new SetupConstants(places, language, line.Parameters));
+            Func<string, string, bool>? ask = line.SuppressMessageBoxes
+                ? null
+                : (text, caption) => Win32.MessageBox(0, text, caption, Win32.MbOkCancel | Win32.MbIconError | Win32.MbSetForeground | SilentUi.Reading(language)) == Win32.IdOk;
+            if (!SetupStart.NoCopyRuns(script, texts, ask, log)) return SetupExit.NotStarted;
+
+            if (line.Silent)
+            {
+                return SilentSetup.Run(new SilentInstallation(package, places, language, previous, line, program) { Code = code },
+                    new SilentUi(package, places, language, previous, line, program, log, boxes), log);
+            }
+
+            var wizard = new WizardWindow(package, places, language, previous, line, program, log, code: code);
+            boxes.Owner = wizard.Window;
+            return wizard.Run();
+        }
+        finally
+        {
+            // DeinitializeSetup, however setup ends, once InitializeSetup was called.
+            boxes.Owner = 0;
+            code?.DeinitializeSetup();
+        }
     }
 
     /// <summary><c>/HELP</c> and <c>/?</c>: setup's switches, in English, and exit code 0 (TDD 6.1).</summary>
@@ -140,10 +176,11 @@ internal static class Program
         var result = SelfCheck.Run();
         if (result != 0) return result;
 
+        // An installer's code is read too: setup runs it from the lines in the data (TDD 4.6).
         return state switch
         {
             PackageState.None => 0,
-            PackageState.Good => package!.ReadsBack() ? 0 : 1,
+            PackageState.Good => package!.ReadsBack() && ScriptCode.Read(package.Script).Program is not null ? 0 : 1,
             _ => 1,
         };
     }
