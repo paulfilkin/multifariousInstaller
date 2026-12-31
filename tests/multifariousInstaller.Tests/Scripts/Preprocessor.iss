@@ -27,6 +27,7 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher={#Publisher}
 AppPublisherURL={#PublisherURL}
 DefaultDirName={autopf}\{#AppName}
+ArchitecturesInstallIn64BitMode=x64compatible
 OutputBaseFilename={#AppName}Setup-{#AppVersion}
 
 [Run]

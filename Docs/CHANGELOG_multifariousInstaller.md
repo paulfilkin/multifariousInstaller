@@ -5,6 +5,14 @@
 - The application opens with its top bar, menu (About, Exit) and status bar, in light, dark and high-contrast themes,
   with zoom.  Scripts can't be opened or compiled yet.
 - The application has an icon of its own: a cube of blocks in a roundel with a ribbon round it.
+- The setup library installs from an installer's data: `[InstallDelete]`, the files, the shortcuts, the registry
+  entries, the uninstall entry with Inno Setup's values, `unins000.exe` and a record of what was installed
+  (`unins000.mfi`), then `[Run]`.  A failure or a cancel puts everything back as it was.  A second installation finds
+  the first one's folder, Start menu folder, tasks and language.  A script with `[Code]` or a `Check` is not
+  installed yet, and an installation Inno Setup made is not installed over yet.  Only the tests install yet: the
+  engine has no wizard.
+- A script without `ArchitecturesInstallIn64BitMode` is a compile error.  Inno Setup would install it in 32-bit mode,
+  which is not supported.
 - The setup engine is published with NativeAOT.  It finds the installer's data in its own file and checks all of it
   at every start, and refuses an installer that is cut short or changed.  It installs nothing yet.
 - The setup library compiles a script into one setup exe: the engine with the script's icon and version details,

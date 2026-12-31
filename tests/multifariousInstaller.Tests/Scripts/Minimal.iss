@@ -4,6 +4,7 @@
 AppName=Sample Notes
 AppVersion=1.2.3
 DefaultDirName={autopf}\Sample Notes
+ArchitecturesInstallIn64BitMode=x64compatible
 
 [Files]
 Source: "SampleNotes.exe"; DestDir: "{app}"

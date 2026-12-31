@@ -8,6 +8,7 @@ AppName=Sample Notes
 AppVersion=1.2.3
 DefaultDirName={autopf}\Sample Notes
 DefaultGroupName={cm:GroupName}
+ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
 ; Bundled with the compiler.
