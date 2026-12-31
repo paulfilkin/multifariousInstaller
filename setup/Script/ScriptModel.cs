@@ -7,7 +7,9 @@ namespace MultifariousInstaller.Setup.Script;
 /// </summary>
 public sealed class ScriptModel
 {
-    /// <summary>The script's full path.</summary>
+    /// <summary>The script's full path.  In a model read from an installer's data it is the script's name alone, and
+    /// each <see cref="Origin"/> has a path relative to the script's folder: an installer doesn't record where it was
+    /// made (TDD 7.2).</summary>
     public required string File { get; init; }
 
     /// <summary>The folder the script is in.</summary>

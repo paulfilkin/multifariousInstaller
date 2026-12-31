@@ -6,7 +6,7 @@ namespace MultifariousInstaller.Tests;
 /// </summary>
 public class SampleScriptTests
 {
-    private static readonly string[] Samples = ["Minimal.iss", "Preprocessor.iss", "Directives.iss", "Constants.iss", "Everything.iss", "Messages.iss"];
+    private static readonly string[] Samples = ["Minimal.iss", "Preprocessor.iss", "Directives.iss", "Constants.iss", "Everything.iss", "Messages.iss", "Compile.iss"];
 
     private static ScriptModel Read(string name, IReadOnlyDictionary<string, string>? defines = null)
     {
@@ -30,6 +30,7 @@ public class SampleScriptTests
     [InlineData("Constants.iss")]
     [InlineData("Everything.iss")]
     [InlineData("Messages.iss")]
+    [InlineData("Compile.iss")]
     public void ASampleScript_IsRead(string name)
     {
         var script = Read(name);
@@ -46,6 +47,7 @@ public class SampleScriptTests
     [InlineData("Constants.iss", 1)]
     [InlineData("Everything.iss", 2)]
     [InlineData("Messages.iss", 4)]
+    [InlineData("Compile.iss", 2)]
     public void ASampleScriptsLanguages_Load_FromTheBundledFiles(string name, int count)
     {
         var result = SetupLanguages.Load(Read(name), TestLanguages.Bundled);

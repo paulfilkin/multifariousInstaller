@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The setup library (TDD 3): the script reader and its model, and later the messages, the Pascal subset, the
-       package format and the compiler.  No UI and no packages.  The setup engine uses it at install time, so everything
+  <!-- The setup library (TDD 3): the script reader and its model, the messages, the compiler and an installer's data,
+       and later the Pascal subset.  No UI and no packages.  The setup engine uses it at install time, so everything
        here must compile with NativeAOT: IsAotCompatible turns the trim and AOT analysers on at every build. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -11,11 +11,19 @@
     <AssemblyName>multifariousInstaller.Setup</AssemblyName>
     <RootNamespace>MultifariousInstaller.Setup</RootNamespace>
     <IsAotCompatible>true</IsAotCompatible>
+    <!-- The compiler sets a program's resources with Windows' own functions, declared with LibraryImport, whose
+         generated code uses pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Product>multifariousInstaller</Product>
     <Company>multifarious</Company>
     <Copyright>© multifarious</Copyright>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+
+  <!-- The tests reach the parts that aren't public: the contents list and where a program's image ends. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="multifariousInstaller.Tests" />
+  </ItemGroup>
 
   <!-- Inno Setup's message files (TDD 11), unmodified, go beside whatever uses the library, laid out as Inno Setup has
        them: Default.isl in the folder and the translations in Languages\, so compiler:Default.isl and

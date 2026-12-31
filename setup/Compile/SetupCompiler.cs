@@ -1,0 +1,252 @@
+using System.ComponentModel;
+using MultifariousInstaller.Setup.Messages;
+using MultifariousInstaller.Setup.Package;
+using MultifariousInstaller.Setup.Script;
+
+namespace MultifariousInstaller.Setup.Compile;
+
+/// <summary>What to compile, and with what.</summary>
+/// <param name="Script">The script's path.</param>
+/// <param name="Engine">The published setup engine's path: every installer is a copy of it with the installer's data
+/// after it.</param>
+public sealed record CompileRequest(string Script, string Engine)
+{
+    /// <summary>Names defined before the script is read: <c>/DName=value</c> on the compiler's command line (TDD 4.1).</summary>
+    public IReadOnlyDictionary<string, string>? Defines { get; init; }
+
+    /// <summary>The folder that holds the bundled message files (TDD 11).  Left out, the folder the program is in.</summary>
+    public string? CompilerFolder { get; init; }
+
+    /// <summary>A folder for the installer that takes the place of the script's <c>OutputDir</c>.</summary>
+    public string? OutputFolder { get; init; }
+
+    /// <summary>A file name, without <c>.exe</c>, that takes the place of the script's <c>OutputBaseFilename</c>.</summary>
+    public string? OutputName { get; init; }
+}
+
+/// <summary>How far compiling has got: how many of the files' bytes are compressed, of how many.</summary>
+public readonly record struct CompileProgress(long Done, long Total)
+{
+    /// <summary>From 0 to 1.</summary>
+    public double Fraction => Total <= 0 ? 1 : Math.Min(1, (double)Done / Total);
+}
+
+/// <summary>What compiling gave: the installer's path, or the errors.  There is no installer when there is an error.</summary>
+public sealed record CompileResult(string? Installer, IReadOnlyList<ScriptError> Errors)
+{
+    public bool Succeeded => Installer is not null;
+}
+
+/// <summary>
+/// Makes a setup exe from a script (TDD 7): reads the script and its languages, finds the files, and writes a copy of
+/// the setup engine with the script's icon and version details and the installer's data after it.  Every error found
+/// before writing starts is given, not only the first.
+/// </summary>
+public static class SetupCompiler
+{
+    /// <summary>Inno Setup's defaults for a script that doesn't set them.</summary>
+    private const string DefaultOutputDir = "Output";
+    private const string DefaultOutputName = "mysetup";
+
+    private const string CompilerPrefix = "compiler:";
+
+    /// <param name="progress">Told how far the compressing has got.  The reports come from more than one thread, one
+    /// at a time, and never go backwards.</param>
+    /// <exception cref="OperationCanceledException">Cancelled.  No installer is left, whole or part.</exception>
+    public static CompileResult Compile(CompileRequest request, IProgress<CompileProgress>? progress = null,
+        CancellationToken cancellation = default)
+    {
+        cancellation.ThrowIfCancellationRequested();
+
+        var read = ScriptReader.Read(request.Script, request.Defines);
+        if (read.Script is null) return new CompileResult(null, read.Errors);
+        var script = read.Script;
+
+        var compilerFolder = request.CompilerFolder ?? AppContext.BaseDirectory;
+        var loaded = SetupLanguages.Load(script, compilerFolder);
+
+        // Everything that can be checked before writing is, so one compile gives every error.
+        var errors = new List<ScriptError>(loaded.Errors);
+
+        if (script.Directive("AppName") is null) errors.Add(ScriptErrors.MissingDirective(script.File, "AppName"));
+        if (script.Directive("AppVersion") is null && script.Directive("AppVerName") is null) errors.Add(ScriptErrors.MissingVersion(script.File));
+        if (script.Directive("DefaultDirName") is null) errors.Add(ScriptErrors.MissingDirective(script.File, "DefaultDirName"));
+
+        var output = Output(request, script, errors);
+        var icon = Icon(script, compilerFolder, errors);
+        var (files, folders) = SourceFiles.Find(script, errors);
+        CheckEngine(request.Engine, errors);
+
+        var temporary = output + ".tmp";
+        if (output is not null)
+        {
+            foreach (var file in files.Where(file => Same(file.FullPath, output) || Same(file.FullPath, temporary)))
+                errors.Add(ScriptErrors.OutputAmongSources(script.Files[file.Packaged.Entry].Origin, file.FullPath));
+        }
+
+        if (errors.Count > 0 || output is null || loaded.Languages is null) return new CompileResult(null, errors);
+
+        var total = files.Sum(file => file.Packaged.Size);
+        progress?.Report(new CompileProgress(0, total));
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+            File.Copy(request.Engine, temporary, overwrite: true);
+            File.SetAttributes(temporary, FileAttributes.Normal);
+
+            try
+            {
+                ExeResources.Set(temporary, icon, VersionDetails(script));
+            }
+            catch (Win32Exception error)
+            {
+                return new CompileResult(null, [ScriptErrors.ResourcesNotSet(output, error.Message)]);
+            }
+
+            using (var stream = new FileStream(temporary, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                // The data goes where the engine will look for it: at the end of its image, as its headers have it
+                // now that its resources are changed.
+                var end = PeImage.End(stream);
+                if (end is null) return new CompileResult(null, [ScriptErrors.EngineNotUsable(request.Engine)]);
+                stream.SetLength(end.Value);
+                stream.Position = end.Value;
+
+                PackageWriter.Write(stream, script, loaded.Languages, files, folders,
+                    progress is null ? null : done => progress.Report(new CompileProgress(done, total)), cancellation);
+            }
+
+            File.Move(temporary, output, overwrite: true);
+        }
+        catch (SourceFileException error)
+        {
+            return new CompileResult(null, [ScriptErrors.SourceNotRead(script.Files[error.File.Packaged.Entry].Origin, error.File.FullPath, error.Message)]);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return new CompileResult(null, [ScriptErrors.OutputNotWritten(output, error.Message)]);
+        }
+        finally
+        {
+            // A compile that fails or is cancelled leaves no half-made installer.
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Nothing more can be done about it here.
+            }
+        }
+
+        progress?.Report(new CompileProgress(total, total));
+        return new CompileResult(output, []);
+    }
+
+    /// <summary>The installer's full path, or null with an error added.</summary>
+    private static string? Output(CompileRequest request, ScriptModel script, List<ScriptError> errors)
+    {
+        var before = errors.Count;
+        string folder;
+        if (request.OutputFolder is not null)
+        {
+            folder = Path.GetFullPath(request.OutputFolder);
+        }
+        else
+        {
+            var directive = script.Setup.GetValueOrDefault("OutputDir");
+            var value = directive?.Value.Trim() ?? DefaultOutputDir;
+            var at = directive?.Origin ?? new Origin(script.File, 0);
+            folder = "";
+            try
+            {
+                // "userdocs:" and the like are Inno Setup's own places.  A drive's colon is the second character.
+                if (value.Length == 0 || value.IndexOf(':') > 1) errors.Add(ScriptErrors.OutputDirNotSupported(at, value));
+                else folder = Path.GetFullPath(Path.Combine(script.Folder, value));
+            }
+            catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                errors.Add(ScriptErrors.OutputDirNotSupported(at, value));
+            }
+        }
+
+        var nameDirective = script.Setup.GetValueOrDefault("OutputBaseFilename");
+        var name = (request.OutputName ?? nameDirective?.Value ?? DefaultOutputName).Trim();
+        if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            errors.Add(ScriptErrors.OutputNameNotAFileName(nameDirective?.Origin ?? new Origin(script.File, 0), name));
+
+        return errors.Count == before ? Path.Combine(folder, name + ".exe") : null;
+    }
+
+    /// <summary>The pictures of the script's <c>SetupIconFile</c>, or null when it has none or an error was added.</summary>
+    private static IReadOnlyList<IconImage>? Icon(ScriptModel script, string compilerFolder, List<ScriptError> errors)
+    {
+        if (!script.Setup.TryGetValue("SetupIconFile", out var directive) || directive.Value.Trim().Length == 0) return null;
+
+        var name = directive.Value.Trim();
+        byte[] bytes;
+        try
+        {
+            var path = name.StartsWith(CompilerPrefix, StringComparison.OrdinalIgnoreCase)
+                ? Path.Combine(compilerFolder, name[CompilerPrefix.Length..])
+                : Path.Combine(script.Folder, name);
+            bytes = File.ReadAllBytes(Path.GetFullPath(path));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            errors.Add(ScriptErrors.IconNotFound(directive.Origin, name));
+            return null;
+        }
+
+        var icon = IconFile.Read(bytes);
+        if (icon is null) errors.Add(ScriptErrors.IconNotAnIcon(directive.Origin, name));
+        return icon;
+    }
+
+    private static void CheckEngine(string engine, List<ScriptError> errors)
+    {
+        try
+        {
+            using var stream = new FileStream(engine, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (PeImage.End(stream) != stream.Length) errors.Add(ScriptErrors.EngineNotUsable(Path.GetFullPath(engine)));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            errors.Add(ScriptErrors.EngineNotFound(engine));
+        }
+    }
+
+    /// <summary>
+    /// The installer's version details, with Inno Setup's defaults (its help, read 31 December 2026): the description
+    /// is <c>AppName</c> followed by "Setup", the version 0.0.0.0, the company <c>AppPublisher</c>, the copyright
+    /// <c>AppCopyright</c>, the product <c>AppName</c> and the product's version <c>AppVersion</c>.  A directive that
+    /// holds a constant gives an empty text, because a constant has no value until setup runs.
+    /// </summary>
+    private static byte[] VersionDetails(ScriptModel script)
+    {
+        var versionText = script.Directive("VersionInfoVersion")?.Trim() is { Length: > 0 } written ? written : "0.0.0.0";
+        var numbers = new ushort[4];
+        var parts = versionText.Split('.');
+        for (var i = 0; i < parts.Length && i < 4; i++) numbers[i] = ushort.TryParse(parts[i], out var number) ? number : (ushort)0;
+
+        var appName = Plain(script.Directive("AppName"));
+        var appVersion = Plain(script.Directive("AppVersion"));
+        var description = script.Directive("VersionInfoDescription") ?? (appName.Length > 0 ? appName + " Setup" : "");
+
+        return VersionResource.Build(numbers, numbers,
+        [
+            new("CompanyName", Plain(script.Directive("AppPublisher"))),
+            new("FileDescription", description),
+            new("FileVersion", versionText),
+            new("LegalCopyright", Plain(script.Directive("AppCopyright"))),
+            new("ProductName", appName),
+            new("ProductVersion", appVersion.Length > 0 ? appVersion : versionText),
+        ]);
+    }
+
+    /// <summary>A directive's value when it holds no constant, otherwise nothing.</summary>
+    private static string Plain(string? value) => value is null || value.Contains('{') ? "" : value;
+
+    private static bool Same(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+}

@@ -1,10 +1,10 @@
 namespace MultifariousInstaller.Setup.Script;
 
 /// <summary>
-/// Every error the script reader gives, with its id and its text.  The texts are English and are all here, so they can
-/// move to resources in one step when they are translated.  Each names the feature, and its <see cref="Origin"/> the
-/// file and line.  Ids: 0xx the file, 1xx the preprocessor, 2xx sections and parameters, 3xx <c>[Setup]</c>, 4xx
-/// constants, 5xx <c>Tasks</c> and <c>Check</c>, 6xx message files and languages.
+/// Every error the script reader and the compiler give, with its id and its text.  The texts are English and are all
+/// here, so they can move to resources in one step when they are translated.  Each names the feature, and its
+/// <see cref="Origin"/> the file and line.  Ids: 0xx the file, 1xx the preprocessor, 2xx sections and parameters, 3xx
+/// <c>[Setup]</c>, 4xx constants, 5xx <c>Tasks</c> and <c>Check</c>, 6xx message files and languages, 7xx the compiler.
 /// </summary>
 internal static class ScriptErrors
 {
@@ -170,4 +170,54 @@ internal static class ScriptErrors
 
     public static ScriptError DuplicateLanguage(Origin at, string name, int firstLine) =>
         new("MI612", at, $"The language '{name}' is already in [Languages], on line {firstLine}.");
+
+    // The compiler (TDD 7)
+
+    public static ScriptError SourceNotFound(Origin at, string source) =>
+        new("MI701", at, $"Source: the file '{source}' was not found.");
+
+    public static ScriptError SourceNoMatch(Origin at, string source) =>
+        new("MI702", at, $"Source: no file matches '{source}'.");
+
+    public static ScriptError SourceWildcardInFolder(Origin at, string source) =>
+        new("MI703", at, $"Source: '{source}' has a wildcard in a folder's name, which is not supported. A wildcard goes in the last part of the path.");
+
+    public static ScriptError CreateAllSubdirsAlone(Origin at) =>
+        new("MI704", at, "Flags: createallsubdirs needs recursesubdirs.");
+
+    public static ScriptError SourceNotRead(Origin at, string file, string reason) =>
+        new("MI705", at, $"Source: '{file}' could not be read. {reason}");
+
+    public static ScriptError OutputAmongSources(Origin at, string file) =>
+        new("MI706", at, $"Source: this takes in '{file}', which is the installer being made.");
+
+    public static ScriptError MissingDirective(string file, string name) =>
+        new("MI707", new Origin(file, 0), $"[Setup] has no {name}, which an installer needs.");
+
+    public static ScriptError MissingVersion(string file) =>
+        new("MI708", new Origin(file, 0), "[Setup] has neither AppVersion nor AppVerName. An installer needs one of them.");
+
+    public static ScriptError IconNotFound(Origin at, string name) =>
+        new("MI709", at, $"SetupIconFile: the file '{name}' was not found.");
+
+    public static ScriptError IconNotAnIcon(Origin at, string name) =>
+        new("MI710", at, $"SetupIconFile: '{name}' is not an icon file (.ico).");
+
+    public static ScriptError OutputDirNotSupported(Origin at, string value) =>
+        new("MI711", at, $"OutputDir: '{value}' is not supported. It takes a folder, relative to the script's or with its full path.");
+
+    public static ScriptError OutputNameNotAFileName(Origin at, string value) =>
+        new("MI712", at, $"OutputBaseFilename: '{value}' is not a file name.");
+
+    public static ScriptError EngineNotFound(string engine) =>
+        new("MI713", new Origin(engine, 0), "The setup engine, which every installer is made from, was not found.");
+
+    public static ScriptError EngineNotUsable(string engine) =>
+        new("MI714", new Origin(engine, 0), "This is not the setup engine: it is not a Windows program, or it has something after its image.");
+
+    public static ScriptError ResourcesNotSet(string installer, string reason) =>
+        new("MI715", new Origin(installer, 0), $"The installer's icon and version details could not be set. {reason}");
+
+    public static ScriptError OutputNotWritten(string installer, string reason) =>
+        new("MI716", new Origin(installer, 0), $"The installer could not be written. {reason}");
 }
