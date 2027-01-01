@@ -12,8 +12,8 @@ namespace MultifariousInstaller.Engine;
 /// copy of this program.  At every start the program looks for that data in its own file and checks all of it
 /// (TDD 7.2).  With good data it chooses setup's language, asking where the script calls for it, and shows the
 /// wizard (TDD 5.1), which installs; with <c>/SILENT</c> or <c>/VERYSILENT</c> it installs with no wizard (TDD 6.2).
-/// With no data, with data that is damaged, or with an installer it can't install from yet, it reports why and ends
-/// with Setup's exit code for failing to start (TDD 6.4).  A script's <c>[Code]</c> is told of setup's start once
+/// With no data, with data that is damaged, or with an installer it can't install from yet, it reports why, in its
+/// log too (TDD 6.5), and ends with Setup's exit code for failing to start (TDD 6.4).  A script's <c>[Code]</c> is told of setup's start once
 /// the language is chosen, which is after the language dialog where there is one, and of its end however it ends
 /// (TDD 4.6).  With no data and an installation's record beside it, it is that installation's uninstaller (TDD 5.3).
 /// </summary>
@@ -36,18 +36,31 @@ internal static class Program
             // answers /HELP with its own switches (TDD 6.7).
             if (state == PackageState.None && UninstallProgram.Find(line) is { } uninstaller) return UninstallProgram.Run(uninstaller, line, args);
             if (line.Help) return Help(line);
-            if (state != PackageState.Good || package is null) return Stop(line, state == PackageState.Damaged ? EngineTexts.Damaged : EngineTexts.NoInstaller);
 
-            var program = Environment.ProcessPath!;
+            var program = Environment.ProcessPath ?? "";
+            if (state != PackageState.Good || package is null)
+            {
+                // The log has why, as it has for every other reason setup can't start (TDD 6.5): a download that
+                // was cut short is a likely one, and a silent installation shows nothing.
+                var damaged = state == PackageState.Damaged;
+                return Logged(line, program, log =>
+                {
+                    log.Line(damaged ? "The installer's data is damaged, so setup can't start" : "This program holds no installer's data, so there is nothing to install");
+                    return Stop(line, damaged ? EngineTexts.Damaged : EngineTexts.NoInstaller);
+                });
+            }
+
             if (line.CheckPages is not null) return PagePictures.Run(package, line, program);
 
-            return Setup(package, line, program);
+            var data = package;
+            return Logged(line, program, log => Install(data, line, program, log));
         }
     }
 
     /// <summary>Setup itself, with its log round it (TDD 6.5): the log's first lines, the installation, the exit
-    /// code.  A log that can't be made ends setup before anything else, as it does an installer Inno Setup made.</summary>
-    private static int Setup(InstallerPackage package, SetupCommandLine line, string program)
+    /// code.  A log that can't be made ends setup before anything else, as it does an installer Inno Setup made.
+    /// What ends setup for its data, none or damaged, has the same log round it.</summary>
+    private static int Logged(SetupCommandLine line, string program, Func<SetupLog, int> setup)
     {
         var temporary = Path.GetTempPath();
         SetupLog log;
@@ -64,7 +77,7 @@ internal static class Program
         using (log)
         {
             SetupStart.Begin(log, SetupLog.Setup, program, line);
-            return SetupStart.End(log, line, Install(package, line, program, log), temporary);
+            return SetupStart.End(log, line, setup(log), temporary);
         }
     }
 

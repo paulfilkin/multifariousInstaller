@@ -154,7 +154,7 @@ Any code but 0 means setup did not finish.  Treat a code you don't know that way
 - Its lines are English, whatever setup's language.  An error's own text inside a line is in setup's language, or Windows'.
 - It has the program and its switches, the account and whether it is elevated, Windows' version, the language, the folder, the Start menu folder and the tasks, each file written, replaced or left, each shortcut and registry entry made or left out and why, each program run with its exit code, every event of the script's `[Code]` with what it gave, and last the exit code.
 - A password on the command line is written as `***`.
-- **Without `/LOG`**, a silent installation that ends with any exit code but 0 still writes its log to the temporary folder, so a failed deployment leaves one.  The exception is an installer whose data is damaged, which ends before there is a log.
+- **Without `/LOG`**, a silent installation that ends with any exit code but 0 still writes its log to the temporary folder, so a failed deployment leaves one.  An installer that is damaged, such as a download that was cut short, writes its log too, with a line for why setup can't start.
 - **A log that can't be made** ends setup with exit code 1 before anything else.
 
 ## Uninstalling
