@@ -58,6 +58,8 @@ ThirdPartyNotices.txt       what is bundled, and its licence (section 11)
 Docs\Design\                this file
 Docs\Design\Artwork\        the icon's source (section 8.1)
 Docs\CHANGELOG_multifariousInstaller.md
+Docs\*.md                   the help pages, linked from the readme, and Working with Git
+Docs\images\                the readme's icon and the help pages' pictures
 Releases\                   installers; untracked
 ```
 

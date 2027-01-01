@@ -99,3 +99,5 @@
   Inno Setup's licence and `ThirdPartyNotices.txt`.  The setup library gives each of a script's languages its texts:
   the bundled files, a message file of the script's own, and the script's `[CustomMessages]`.  A message file is
   UTF-8.  A `{cm:Name}` with no text in one of the script's languages is an error.
+- Help pages in `Docs\`, linked from the readme: Getting started, The application, Compiling from the command line,
+  What a script can use, and Installing and uninstalling.

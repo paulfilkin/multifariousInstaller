@@ -95,6 +95,10 @@ ThirdPartyNotices.txt             what is bundled, its version and its licence
 Docs\Design\TDD_multifariousInstaller.md
 Docs\Design\Artwork\              the icon's source: Make-Icon.ps1, with the SVG and the PNG it draws (TDD 8.1)
 Docs\CHANGELOG_multifariousInstaller.md
+README.md                         what it is and does, with a link to every help page
+Docs\*.md                         the help pages: Getting started, The application, Compiling from the command line,
+                                  What a script can use, Installing and uninstalling; and Working with Git
+Docs\images\                      the readme's icon and the help pages' pictures
 Releases\                         installers; untracked
 ```
 
@@ -175,6 +179,8 @@ The editor's colouring is a layer drawn over a text box (TDD 8.5).  After a chan
 
 Where a window opens on monitors at different scaling can't be seen in a picture (TDD 8.1).  The arithmetic has unit tests.  After a change to `setup\Edit\WindowPlacing.cs`, `Ui\ScreenPlace.cs`, the main window's placement, `Zoom.Prepare` or `engine\Ui\LanguageDialog.cs`, check by hand on two monitors at different scaling, in both directions: the application closed and opened again, normal and maximised; the About window and a message box at zoom 300 %; setup's language dialog dragged from one to the other.  A script can do the first: start the application with `--settings` naming a scratch file that has a `WindowPlace`, read its window's rectangle, close it and read the file.
 
+The help pages' pictures are in `Docs\images\`.  Those of the application are check pictures of a sample script, taken with `--theme light --scale 1.5 --size 1180x760`.  The output shows the script's path, so the script is opened from a path with no folder of anyone's profile in it: copy a sample to a scratch folder, give the folder a drive letter with `subst`, and take the drive away afterwards.  The wizard's is a `/CHECKPAGES` picture at `/CHECKSCALE=150`, of a page with no folder on it, from a script that names no icon.  The readme's icon, `Docs\images\multifariousInstaller.png`, is a 512-pixel copy of the stylised artwork cut to its roundel; the full-size file is not in the repository.
+
 The icon is one file, `multifariousInstaller\Resources\multifariousInstaller.ico`: the application's, the About window's mark, and the setup engine's, which an installer keeps when its script names no `SetupIconFile` (TDD 8.1).  Its shapes are in `Docs\Design\Artwork\Make-Icon.ps1`.  To change it, change the shapes, draw the files again, look at the preview sheet, and copy the `.ico` over the one in `Resources\` with a command that copies bytes:
 
 ```
@@ -204,6 +210,7 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - A control without text has an `AutomationProperties.Name`.
 - Own graphics only.  Vocabula's mark is vocabula's.
 - A change to what scripts can use, or to setup's switches or exit codes, changes TDD 4 or 6 in the same branch.  A change to the command-line compiler's switches or exit codes changes TDD 7.3.
+- The readme and the help pages in `Docs\` describe what is on `main`, and a change to what one covers changes it in the same branch: what scripts can use (`What a script can use.md`); the wizard, setup's and the uninstaller's switches, and their exit codes (`Installing and uninstalling.md`); the command-line compiler (`Compiling from the command line.md`); the application and its shortcuts (`The application.md`); and the readme's Status when something it lists as not built is built.
 - A switch of Inno Setup's compiler that isn't supported is refused by name in `cli\CommandLine.cs`, with a line in the tests.  Never pass one over.
 
 ## Things that will catch you out

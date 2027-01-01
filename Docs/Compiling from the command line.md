@@ -1,0 +1,125 @@
+# Compiling from the command line
+
+`mic.exe` compiles a script from a terminal, for a build or release tool.  It does the job Inno Setup's `ISCC.exe` does for the call such a tool makes: one script in, one installer out, and an exit code.
+
+```
+mic [switches] <script.iss>
+```
+
+## Getting it
+
+```powershell
+dotnet publish cli\multifariousInstaller.Cli.csproj -c Release
+```
+
+The folder it makes is `cli\bin\Release\net10.0\win-x64\publish\`.  Point a build tool at that folder, or copy the folder whole:
+
+| File | What it is |
+|---|---|
+| `mic.exe` | The compiler.  It needs no .NET where it runs |
+| `multifariousInstaller.Engine.exe` | The setup engine, which every installer is a copy of |
+| `Default.isl` and `Languages\` | Inno Setup's message files |
+| `ThirdPartyNotices.txt` | Whose those files are, and their licence |
+
+`mic.exe` looks for the engine and the message files beside itself and nowhere else.  Without the engine it ends with exit code 1.
+
+## Switches
+
+| Switch | Long form | What it does |
+|---|---|---|
+| `/D<name>[=<value>]` | `--define=<name>[=<value>]` | Defines a name before the script is read, as `#define` does |
+| `/O<folder>` | `--output-dir=<folder>` | The folder for the installer, in place of the script's `OutputDir` |
+| `/F<name>` | `--output-filename=<name>` | The installer's file name without `.exe`, in place of the script's `OutputBaseFilename` |
+| `/Q` | `--quiet` | Prints errors only |
+| `/Qp` | `--quiet-progress` | Prints errors and progress |
+| `/?` | `--help` | Prints the switches and compiles nothing |
+
+- A short form starts with `/` or `-`, in any case, with its value straight after it: `/DAppVersion=1.2.3`, `-oReleases`.
+- A long form starts with `--`, in lower case, with its value after `=`.
+- A switch can come before or after the script.  One given twice has its later value.
+- A name defined with no value is there and empty, which is enough for `#ifndef`.
+
+A script often leaves a value for the build to give:
+
+```ini
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+```
+
+```powershell
+mic /DAppVersion=1.2.3 /OReleases /FSampleNotes-1.2.3 SampleNotes.iss
+```
+
+## Paths
+
+- A script named without its folder is in the folder `mic` was started in.
+- What the script names, its files, its icon and its included files, is found from the script's own folder, wherever `mic` was started.
+- An output folder that is not a full path is taken from the folder `mic` was started in.
+- An output name is taken as it is and `.exe` is added, so `/FSetup.exe` makes `Setup.exe.exe`.
+
+## What it prints
+
+To its output:
+
+```
+Compiling C:\Work\Sample\SampleNotes.iss
+Compressing: 100 %
+Installer: C:\Work\Sample\Output\SampleNotesSetup.exe (3,581,357 bytes, 0.2 s)
+```
+
+`Compressing` is printed each time the compressing passes another tenth.
+
+To its error output, the script's errors together and then how many there were:
+
+```
+C:\Work\Sample\SampleNotes.iss(18): The [Setup] directive 'LicenseFile' is not supported.
+C:\Work\Sample\SampleNotes.iss(34): The flag 'unticked' is not supported in [Tasks].
+2 errors. No installer is made.
+```
+
+An error is `file(line): message`, or `file: message` for one about a file as a whole.  Both outputs are UTF-8, and the texts are English.
+
+`/Q` prints nothing to the output.  `/Qp` prints the progress alone.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | An installer was made, or `/?` printed the switches |
+| 1 | The command line can't be used, the setup engine is not beside the program, or the compiler itself failed |
+| 2 | The script doesn't compile, the script isn't there, or Ctrl+C stopped the compile |
+
+With exit code 2 no installer is left, whole or part.  An installer from an earlier compile is left as it was.
+
+## Switches that are refused
+
+Every other switch in Inno Setup's help for its compiler and its preprocessor is refused by name, with exit code 1.  None is passed over:
+
+- sign tools, compiling without signing, and leaving out the check of signatures;
+- compiling without compression;
+- messages as JSON lines;
+- the preprocessor's output alone, and turning the output on or off;
+- the compiler's version alone;
+- folders and files to include, and the preprocessor's options;
+- a script read from standard input.
+
+A switch that isn't known, no script, and more than one script are refused the same way:
+
+```
+/Sx=y: a sign tool is not supported.
+mic /? lists the switches.
+```
+
+## Where it differs from ISCC.exe
+
+Compared with `ISCC.exe` 6.5.4, given the same command lines.  The exit codes, where the installer goes, defines, `/O`, `/F` and `/Q` came out the same.  These differ:
+
+| | `ISCC.exe` 6.5.4 | `mic.exe` |
+|---|---|---|
+| The long forms | Not known | Taken |
+| `/?` | The switches on the error output, exit code 1 | The switches on the output, exit code 0 |
+| Errors | The first one, as `Error on line n in file: message` | All that one compile finds, as `file(line): message` |
+| A banner, and a line for each step and file | Printed | Not printed |
+
+A tool that reads the compiler's output for errors needs to know the third row.  One that goes by the exit code needs no change.

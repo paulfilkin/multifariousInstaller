@@ -1,0 +1,183 @@
+# Installing and uninstalling
+
+What an installer made with multifariousInstaller does when it is run: its wizard, its switches, a silent installation, its exit codes, its log, its uninstaller, and how it treats an installation Inno Setup made.  This page is for people who deploy such an installer, and for anyone writing an updater that runs one.
+
+The switches and exit codes are Inno Setup's, so a command line or a deployment script written for an installer Inno Setup made works unchanged.  Two exit codes are known to differ from what an installer Inno Setup 6.5.4 made gives, and each is marked below.
+
+## What it installs for
+
+An installer made here installs for the person who runs it: into their own Programs folder, their Start menu and `HKCU`, with no elevation.
+
+- **Installing for all users is not built yet.**  Setup refuses a script that is not `PrivilegesRequired=lowest`, names the application and the reason, and ends with exit code 1.
+- **A deployment tool must run the installer as the user.**  Run elevated or as SYSTEM, it installs into that account's profile.  In Intune, set the install behaviour to User.  The log's first lines name the account, and a later one the folder it installs into, so a wrong context shows at once.
+
+## The wizard
+
+<p align="center">
+  <img src="images/setup-wizard.png" width="452" alt="A setup wizard on its Select Additional Tasks page: three tick boxes under two headings and a fourth below them, with Back, Next and Cancel">
+</p>
+
+| Page | Shown |
+|---|---|
+| The language dialog | When the installer has more than one language, and the script's `ShowLanguageDialog` calls for it |
+| Welcome | Only with `DisableWelcomePage=no` |
+| Select Destination Location | Unless `DisableDirPage=yes`.  With `auto`, the default, not over an earlier installation, unless the script has `UsePreviousAppDir=no` |
+| Select Start Menu Folder | When the script has shortcuts, unless `DisableProgramGroupPage=yes`.  With `auto`, the default, not over an earlier installation that recorded one |
+| Select Additional Tasks | When the script has tasks |
+| Ready to Install | Always |
+| Installing | Always |
+| Finished | Always, with a tick box for each program the script offers to start |
+
+- **An upgrade** starts from the earlier installation's folder, Start menu folder and tasks.  With `UsePreviousAppDir=no` it starts from the script's folder.
+- **The language** is the one `/LANG` names, else the earlier installation's, else the one matching Windows' display language, else the script's first.
+- **Cancel** asks first on every page before Installing.  On Installing it asks, then undoes what was installed.
+- **An installation that fails** is undone too: replaced files are put back and registry values restored.
+- **A file that can't be replaced**, most often because it is in use, is tried for a few seconds, and then asked about with Abort, Retry and Ignore.  A read-only file is asked about before it is replaced.
+- **Every text** comes from the language's message file.  A right-to-left language mirrors the window.
+- **The keyboard** reaches everything: Tab, Enter for Next, Escape for Cancel, and Alt with a marked letter.  The pages are Windows' own controls, so a screen reader reads them.
+
+## Switches
+
+Switches start with `/` and are not case-sensitive.
+
+| Switch | What it does |
+|---|---|
+| `/SILENT` | No wizard.  The progress window and error messages are shown |
+| `/VERYSILENT` | No window at all.  Error messages are still shown unless suppressed |
+| `/SUPPRESSMSGBOXES` | Setup's own message boxes are not shown and take a fixed answer.  Only with one of the two above |
+| `/DIR="path"` | The installation folder.  After `expand:`, constants in it are given their values |
+| `/GROUP="name"` | The Start menu folder.  Ignored with `DisableProgramGroupPage=yes` |
+| `/NOICONS` | No Start menu folder.  Only with `AllowNoIcons=yes`.  A shortcut in `{group}` that has a `Tasks` parameter is still made, and the folder with it |
+| `/TASKS="a,b"` | These tasks and no others.  `/TASKS=""` ticks none |
+| `/MERGETASKS="a,!b"` | These changes to the default or remembered tasks: a name ticks, a name after `!` unticks |
+| `/LANG=name` | The language, by its name in the script's `[Languages]` |
+| `/LOG`, `/LOG="file"` | Writes a log, in the temporary folder or to the file named |
+| `/NOCANCEL` | The installation can't be cancelled once it has begun |
+| `/Name=value` | Any other switch is kept for the script, which reads it with `{param:Name\|default}` |
+| `/HELP`, `/?` | Lists the switches, in English, and ends with exit code 0 |
+
+`/DIR`, `/GROUP`, `/NOICONS`, `/TASKS` and `/MERGETASKS` work with the wizard too: its pages start from them.
+
+Accepted, with nothing for them to change yet:
+
+| Switch | Why |
+|---|---|
+| `/NORESTART`, `/RESTARTEXITCODE=n` | Nothing restarts Windows |
+| `/CLOSEAPPLICATIONS`, `/NOCLOSEAPPLICATIONS`, `/FORCECLOSEAPPLICATIONS`, `/NOFORCECLOSEAPPLICATIONS`, `/RESTARTAPPLICATIONS`, `/NORESTARTAPPLICATIONS`, `/LOGCLOSEAPPLICATIONS` | Closing programs through Windows' Restart Manager is not built yet |
+| `/ALLUSERS`, `/CURRENTUSER` | Installing for all users is not built yet |
+| `/SP-` | There is no opening question to turn off |
+| `/LOADINF`, `/SAVEINF`, `/TYPE`, `/COMPONENTS`, `/PASSWORD`, `/NOSTYLE`, `/REDIRECTIONGUARD`, `/NOREDIRECTIONGUARD` | The scripts have nothing for them to act on |
+
+An unknown switch is not an error.  Nor is a value that can't be used: a `/LANG` that names none of the installer's languages is passed over, and so is a task in `/TASKS` that the script doesn't have.  An installer Inno Setup made does the same.
+
+## A silent installation
+
+```powershell
+SampleNotesSetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="C:\Logs\SampleNotes.log"
+```
+
+- It shows no wizard and no language dialog.  `/SILENT` shows the Installing page alone; `/VERYSILENT` shows no window.
+- It takes what a person would get by pressing Next on every page: the earlier installation's folder and tasks on an upgrade, the script's defaults otherwise, then the switches.
+- `[Run]` entries marked `skipifsilent` are skipped.  The others run, and that includes a `postinstall` entry without `skipifsilent`, since there is no last page to offer it on.
+- The script's `[Code]` is told of each page a wizard would show, so code that ticks tasks on the tasks page does it here too.
+- A `MsgBox` in the script's `[Code]` is shown whatever the switches.  That is the script's to avoid, by testing `WizardSilent`.
+- With `/SUPPRESSMSGBOXES`, setup's own boxes never wait for a person.  An installation that can't go on ends with an exit code.
+
+Where a wizard would stop and ask:
+
+| What happens | A silent installation | With `/SUPPRESSMSGBOXES` |
+|---|---|---|
+| The folder, or the Start menu folder's name, can't be used | The message, then exit code 1 | Exit code 1 |
+| The folder is there already | Nothing: it installs | The same |
+| The drive has less room than the files need | The question.  No ends with exit code 2 | Yes |
+| A file can't be replaced, or is read-only | Windows' Abort, Retry and Ignore box | Abort: the installation is undone, exit code 5 |
+| A `[Run]` program can't be started | A message, and the installation stands | No message |
+| The installation fails | The error, then exit code 4 | Exit code 4 |
+| Setup won't install from the installer, or can't start | The reason, then exit code 1 | Exit code 1 |
+| The program is running (`AppMutex`) | The question, below | Exit code 1 |
+| The script's `InitializeSetup` gives False | Exit code 1, and nothing is shown | The same |
+
+## A program that is running
+
+A script can name the mutexes its program holds, in `AppMutex`.  While one of them is there, setup asks the person to close the program: OK looks again, and Cancel ends setup with exit code 1.  Nothing has been changed by then.
+
+A silent installation shows the same box.  With `/SUPPRESSMSGBOXES` it ends at once with exit code 1.
+
+The check comes after the script's `InitializeSetup`, so a script that closes its own program there has closed it by then.
+
+`CloseApplications`, which finds and closes programs through Windows' Restart Manager, is not built yet.  The uninstaller does not check `AppMutex` yet either.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Installed |
+| 1 | Setup could not start: the installer is damaged, setup won't install from it, the log can't be made, the folder or the Start menu folder's name can't be used in a silent installation, `InitializeSetup` gave False, or the program is running and was not closed |
+| 2 | Cancelled in the language dialog, or in the wizard before installing began; No to the question about room on the drive in a silent installation |
+| 3 | The script's code failed as installing began.  Nothing was installed |
+| 4 | A failure while installing.  What was installed is undone |
+| 5 | Cancelled while installing, or Abort chosen for a file that could not be replaced.  What was installed is undone |
+
+One case differs from an installer Inno Setup 6.5.4 made: a folder that can't be used, given with `/DIR` over an earlier installation, ends with 1 here and with 3 there.
+
+Any code but 0 means setup did not finish.  Treat a code you don't know that way too: Inno Setup has 7 and 8 for an installation that can't go ahead, which nothing here gives yet.
+
+## The log
+
+`/LOG` makes a new file in the temporary folder, named as Inno Setup names its own: `Setup Log 2026-12-31 #001.txt`, with the day and the first number no file has.  `/LOG="file"` writes that file, over one that is there.
+
+- It is UTF-8, one thing to a line with the time before it, written as it happens.  A run that is stopped leaves what it had done.
+- Its lines are English, whatever setup's language.  An error's own text inside a line is in setup's language, or Windows'.
+- It has the program and its switches, the account and whether it is elevated, Windows' version, the language, the folder, the Start menu folder and the tasks, each file written, replaced or left, each shortcut and registry entry made or left out and why, each program run with its exit code, every event of the script's `[Code]` with what it gave, and last the exit code.
+- A password on the command line is written as `***`.
+- **Without `/LOG`**, a silent installation that ends with any exit code but 0 still writes its log to the temporary folder, so a failed deployment leaves one.  The exception is an installer whose data is damaged, which ends before there is a log.
+- **A log that can't be made** ends setup with exit code 1 before anything else.
+
+## Uninstalling
+
+The uninstaller is `unins000.exe` in the installation folder, and Windows' list of installed apps starts it.
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Sample Notes\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES
+```
+
+| Switch | What it does |
+|---|---|
+| none | The question, the window, the closing message |
+| `/SILENT` | No question and no closing message.  The window is shown |
+| `/VERYSILENT` | No question, no window and no closing message |
+| `/SUPPRESSMSGBOXES` | With one of the two above, the message for a missing or damaged record is not shown either |
+| `/LOG`, `/LOG="file"` | Writes a log, named `Uninstall Log` and the day |
+| `/NORESTART` | Accepted.  Nothing restarts Windows |
+
+| Code | Meaning |
+|---|---|
+| 0 | Uninstalled.  A file that could not be deleted doesn't change it |
+| 1 | Nothing was removed: the installation's record is missing or damaged, the log can't be made, the script's `InitializeUninstall` gave False, or the script's code failed before anything was removed |
+| 2 | The person answered No to the question.  An uninstaller Inno Setup 6.5.4 made gives 1 for this |
+
+- **What it removes** is what the installation's record lists: the files and shortcuts that were installed, the registry keys and values the script marked with an `uninsdelete` flag, the script's `[UninstallDelete]` entries, and the folders, each only when it is empty.  A registry entry with no such flag is installed and stays.
+- **What stays** is anything a person put in the installation folder, and the folder with it.  A file that is in use or read-only is left, and the closing message then reports that not everything was removed.
+- **An upgrade adds to the record.**  There is never a second uninstaller.
+- **The exit code comes back when the installation is removed**, before the uninstaller's own file and folder go.  A deployment tool that checks the folder the moment `unins000.exe` ends can still find it there for a second or so.
+- **Two files** make the uninstaller: `unins000.exe` and its record, `unins000.mfi`.  Without the record nothing can be uninstalled, and the uninstaller reports that and ends with exit code 1.
+
+## Over an installation Inno Setup made
+
+An installer made here upgrades an installation Inno Setup made, in place:
+
+- It finds the earlier installation by the same entry in Windows' list of installed apps, `<AppId>_is1`, and starts from its folder, Start menu folder, tasks and language.
+- It replaces `unins000.exe`, writes its own record, and removes Inno Setup's record (`unins000.dat`, and `unins000.msg` where there is one).  The entry keeps its key, and its values are written again from the new installer.
+- An upgrade that fails or is cancelled puts all of that back.
+- From then on, uninstalling removes what installers made here have installed.  A file the older version installed and the newer one doesn't is left, and the installation folder with it.  A script that wants such a file gone names it in `[InstallDelete]` or `[UninstallDelete]`.
+
+Shortcuts and the uninstall entry go on working, since the paths are the same.  A program's own updater that runs its installer with Inno Setup's switches has nothing to change, though that has not yet been checked with one.
+
+Going back is possible and leaves more behind.  An installer Inno Setup made, run over an installation made here, adds `unins001.exe` beside `unins000.exe` and points Windows' list at it.  Its uninstaller removes what it installed, and the entry.  `unins000.exe` is still in the folder and still works: run by hand, it removes the rest.
+
+## Not built yet
+
+- Installing for all users, with elevation, `PrivilegesRequiredOverridesAllowed`, `/ALLUSERS` and `/CURRENTUSER`.
+- `CloseApplications` and its switches, and the uninstaller's check of `AppMutex`.
+- Restarting Windows at the end of an installation, with `/NORESTART` and `/RESTARTEXITCODE`.
+- Checking `MinVersion` and `ArchitecturesAllowed` when setup starts.
