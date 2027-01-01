@@ -2,6 +2,9 @@
 
 ## 0.1.0 - unreleased
 
+- An installer that is damaged, such as a download that was cut short, writes a log before it ends: with `/LOG`, and
+  in the temporary folder when it is run silently without it.  Before, it was the one failure that left nothing to
+  read.
 - `CloseApplications`: setup finds the running programs that use a file it is about to replace or delete, closes
   them through Windows' Restart Manager, and starts them again afterwards where they asked Windows for that.  The
   wizard stops at a Preparing to Install page that lists them, with a choice to close them or not; a silent

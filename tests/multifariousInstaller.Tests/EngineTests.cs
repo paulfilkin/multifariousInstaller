@@ -49,6 +49,77 @@ public class EngineTests
         Assert.Equal(0, Check(test.WriteBytes("Signed.exe", [.. bytes, .. new byte[(8 - bytes.Length % 8) % 8], .. new byte[9000]])));
     }
 
+    /// <summary>
+    /// An installer that can't start for its data writes a log, as one does that can't start for any other reason
+    /// (TDD 6.5): a download that was cut short is a likely cause of a failed deployment, and a silent installation
+    /// shows nothing.  The sample's installer cut short and with a byte changed, and the engine alone, which holds
+    /// no data, are each run very silently: with <c>/LOG="file"</c>, without <c>/LOG</c>, which leaves a log in the
+    /// temporary folder, and with a log that can't be made.  <c>/CHECK</c> and <c>/HELP</c> write none.  The
+    /// temporary folder is the test's.
+    /// </summary>
+    [Fact]
+    public void ThePublishedEngine_WritesALog_WhenItsDataIsDamagedOrMissing()
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Sample();
+        var result = test.Compile(change: request => request with { Engine = engine! });
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        var bytes = File.ReadAllBytes(result.Installer!);
+        var temporary = test.Path("Temp");
+        Directory.CreateDirectory(temporary);
+        const string Quiet = "/VERYSILENT /SUPPRESSMSGBOXES";
+        const string Damaged = "The installer's data is damaged, so setup can't start";
+
+        // A log's lines without their times.
+        static List<string> Lines(string log) =>
+            [.. File.ReadAllLines(log).Select(line => line[(line.IndexOf("   ", StringComparison.Ordinal) + 3)..])];
+
+        // Cut short, with /LOG="file": the first lines, why setup can't start, and the exit code.
+        var cut = test.WriteBytes("Cut.exe", bytes[..^1]);
+        Assert.Equal(1, Run(cut, $"{Quiet} /LOG=\"{test.Path("cut.log")}\"", temporary));
+        var lines = Lines(test.Path("cut.log"));
+        Assert.Equal(6, lines.Count);
+        Assert.Equal($"Setup started: {cut}", lines[0]);
+        Assert.StartsWith("Command line: /VERYSILENT /SUPPRESSMSGBOXES /LOG=", lines[1]);
+        Assert.StartsWith("Account: ", lines[2]);
+        Assert.StartsWith("Windows: ", lines[3]);
+        Assert.Equal([Damaged, "Exit code 1"], lines[4..]);
+        Assert.Empty(Directory.GetFiles(temporary));
+
+        // Without /LOG, a silent installation leaves its log in the temporary folder.
+        Assert.Equal(1, Run(cut, Quiet, temporary));
+        var kept = Assert.Single(Directory.GetFiles(temporary, "Setup Log *.txt"));
+        Assert.Equal([Damaged, "Exit code 1"], Lines(kept)[^2..]);
+
+        // A log that can't be made: exit code 1 still, and no other log in its place.
+        Assert.Equal(1, Run(cut, $"{Quiet} /LOG=\"{test.Path(@"None\cut.log")}\"", temporary));
+        Assert.False(Directory.Exists(test.Path("None")));
+        Assert.Single(Directory.GetFiles(temporary));
+
+        // /CHECK and /HELP are acted on before the data is judged, and write no log.
+        Assert.Equal(1, Run(cut, $"/CHECK /LOG=\"{test.Path("check.log")}\"", temporary));
+        Assert.Equal(0, Run(cut, $"/HELP {Quiet} /LOG=\"{test.Path("help.log")}\"", temporary));
+        Assert.False(File.Exists(test.Path("check.log")));
+        Assert.False(File.Exists(test.Path("help.log")));
+        Assert.Single(Directory.GetFiles(temporary));
+
+        // With one byte changed in the middle of the data.
+        var changed = (byte[])bytes.Clone();
+        changed[(bytes.Length - DataLength(bytes) + bytes.Length) / 2] ^= 0x01;
+        Assert.Equal(1, Run(test.WriteBytes("Changed.exe", changed), $"{Quiet} /LOG=\"{test.Path("changed.log")}\"", temporary));
+        Assert.Equal([Damaged, "Exit code 1"], Lines(test.Path("changed.log"))[^2..]);
+
+        // The engine alone, which holds no installer's data.
+        var alone = test.WriteBytes("Engine.exe", File.ReadAllBytes(engine!));
+        Assert.Equal(1, Run(alone, $"{Quiet} /LOG=\"{test.Path("alone.log")}\"", temporary));
+        lines = Lines(test.Path("alone.log"));
+        Assert.Equal($"Setup started: {alone}", lines[0]);
+        Assert.Equal(["This program holds no installer's data, so there is nothing to install", "Exit code 1"], lines[^2..]);
+    }
+
     /// <summary>The number the C# compiler gives a project's icon in its program's resources.</summary>
     private const int EngineIcon = 32512;
 
