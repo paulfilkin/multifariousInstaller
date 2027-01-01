@@ -18,8 +18,11 @@ public sealed class AboutWindow : Window
 
     private const double MarkSize = 72;
 
-    public AboutWindow()
+    /// <param name="owner">The window it opens over, whose monitor it is kept to (TDD 8.3); none for a check's
+    /// picture.</param>
+    public AboutWindow(Window? owner = null)
     {
+        if (owner is not null) Owner = owner;
         Title = Strings.About_Title;
         Width = 420;
         SizeToContent = SizeToContent.Height;
@@ -33,7 +36,7 @@ public sealed class AboutWindow : Window
         ThemeManager.ApplyTitleBar(this);
         LanguageManager.Prepare(this);
 
-        var panel = new StackPanel();
+        var panel = new StackPanel { Margin = new Thickness(32, 28, 32, 0) };
         panel.Children.Add(Mark());
         panel.Children.Add(new TextBlock { Text = Strings.App_Name, Style = UiKit.Res<Style>("H1"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 2) });
         panel.Children.Add(new TextBlock { Text = string.Format(Strings.About_Version, MainWindow.Version), Style = UiKit.Res<Style>("Caption"), HorizontalAlignment = HorizontalAlignment.Center });
@@ -56,11 +59,21 @@ public sealed class AboutWindow : Window
         close.IsCancel = true;
         close.MinWidth = 110;
         close.HorizontalAlignment = HorizontalAlignment.Center;
-        panel.Children.Add(close);
+        close.Margin = new Thickness(32, 0, 32, 24);
 
-        // The room round the content is padding inside a page with the window's background, not a margin outside it,
-        // so a check picture, which is of the content, has all of it (TDD 9.2).
-        var page = new Border { Padding = new Thickness(32, 28, 32, 24), Child = panel };
+        // The window is held to its monitor (Zoom.Prepare), so at a high zoom it can be shorter than its content:
+        // the content scrolls, and Close stays below it.
+        var rows = new Grid();
+        rows.RowDefinitions.Add(new RowDefinition());
+        rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var area = UiKit.Scrolling(panel, Strings.About_Title);
+        Grid.SetRow(close, 1);
+        rows.Children.Add(area);
+        rows.Children.Add(close);
+
+        // The room round the content is inside a page with the window's background, not a margin outside it, so a
+        // check picture, which is of the content, has all of it (TDD 9.2).
+        var page = new Border { Child = rows };
         page.Themed(Border.BackgroundProperty, "Surface");
         Content = page;
         // Zoom (TDD 8.3): this window follows the zoom the person has chosen.

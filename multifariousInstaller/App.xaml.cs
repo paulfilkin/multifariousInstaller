@@ -70,6 +70,17 @@ public partial class App : Application
                 return;
             }
 
+            // And one of a message box: the question asked about unsaved changes, for a script with no name yet.
+            if (screenshot && args.Show == "message")
+            {
+                var box = MessageDialog.Make(null, string.Format(Strings.Script_SaveQuestion, Strings.Script_Untitled), Strings.App_Name,
+                    [(MessageBoxResult.Yes, Strings.Script_Save), (MessageBoxResult.No, Strings.Script_DontSave), (MessageBoxResult.Cancel, Strings.Common_Cancel)],
+                    MessageBoxImage.Question, MessageBoxResult.Yes);
+                ScreenshotRunner.Prepare(box, output!, args.Width, args.Height, args.Scale, report: args.Report is not null, dialog: "Message box");
+                box.Show();
+                return;
+            }
+
             if (args.Show is { } show) window.ShowForCheck(show);
             if (screenshot)
             {
@@ -133,7 +144,7 @@ public sealed record CommandLine
 
     /// <summary>What a check picture or report shows besides the window as it opens (TDD 9.2): <c>layer</c>,
     /// <c>find</c>, <c>replace</c>, <c>goto</c>, <c>compile</c> or <c>error</c>; or <c>about</c>, for the About window
-    /// in place of the main one.</summary>
+    /// in place of the main one, or <c>message</c>, for a message box in its place.</summary>
     public string? Show { get; init; }
 
     /// <summary>The setup engine to compile with (<c>--engine file</c>), for a build that has none beside it.</summary>

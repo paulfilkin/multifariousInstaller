@@ -19,6 +19,29 @@ public static class UiKit
     public static T Res<T>(string key) => (T)Application.Current.FindResource(key);
 
     /// <summary>
+    /// A dialog's content in an area that scrolls up and down, for a window held to its monitor with content taller
+    /// than it (TDD 8.3): the buttons go below the area, where they stay in view.  The keyboard reaches the area only
+    /// while it scrolls, for the arrow keys and Page Up and Page Down to move it, and it then has
+    /// <paramref name="name"/> for a screen reader.
+    /// </summary>
+    public static ScrollViewer Scrolling(UIElement content, string name)
+    {
+        var area = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+            // The theme's scrolling area is no stop for the Tab key: this one is, while the keyboard can reach it.
+            IsTabStop = true,
+            FocusVisualStyle = Res<Style>("KeyboardFocusFrame"),
+            Content = content,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(area, name);
+        area.ScrollChanged += (_, _) => area.Focusable = area.ScrollableHeight > 0;
+        return area;
+    }
+
+    /// <summary>
     /// A window's text in the interface font and size (TDD 8.1).  Every window sets this in its constructor.
     /// </summary>
     public static void Typeface(Window window)

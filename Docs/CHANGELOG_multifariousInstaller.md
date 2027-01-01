@@ -26,6 +26,12 @@
   shows it above the program's name.
 - An installer from a script with no `SetupIconFile` has that icon too, in Explorer, on the taskbar and in setup's
   windows: the wizard's header, the language dialog and the uninstaller.  A script's own icon takes its place.
+- Windows keep their size and place on a computer whose monitors have different scaling.  The application opens
+  again where it was closed, on the same monitor at the same size, maximised if it was, and on a monitor that is
+  still there when its own has gone.  The first time, it opens at its own size on whichever monitor Windows puts it
+  on.  The About window and a message box open at their monitor's scaling and inside its working area at any zoom;
+  where one is held to less than its content, the content scrolls and the buttons stay in view.  Setup's language
+  dialog is drawn again at the new scale when it is moved to another monitor, as the wizard is.
 - `mic.exe` compiles a script from the command line, for build and release tools that call Inno Setup's compiler
   today: `mic script.iss`.  `/D<name>[=<value>]` defines a name before the script is read, `/O<folder>` and
   `/F<name>` take the place of the script's output folder and file name, `/Q` prints errors only, `/Qp` errors and

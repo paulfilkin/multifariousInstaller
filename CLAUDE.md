@@ -28,6 +28,7 @@ multifariousInstaller\            the application: WPF, net10.0-windows
   Ui\FindBar.cs                   the bar above the editor: Find, Replace and Go to line
   Ui\OutputPane.cs                the compiler's output below the editor: its lines, progress, Stop, Run and Show in folder (TDD 8.5)
   Ui\LanguageManager.cs, Zoom.cs, WindowFit.cs, Shortcuts.cs, ShortcutTable.cs, AppSettings.cs
+  Ui\ScreenPlace.cs               the monitors as Windows has them, and a window moved among them, in screen pixels (TDD 8.1)
   Ui\ScreenshotRunner.cs, AccessibilityReport.cs           the checks' pictures and report
 engine\                           the setup engine: NativeAOT, no packages; uses the setup library
   Program.cs                      start; its installer's data found and checked; the log; the language; the wizard or a silent installation
@@ -56,6 +57,7 @@ setup\                            the setup library: no UI, no packages, NativeA
   Edit\ScriptColours.cs           the runs the editor colours in each line of a script, by the reader's rules (TDD 8.5)
   Edit\ScriptFile.cs              a script's file as the editor holds it: its byte-order mark and line ending kept
   Edit\ScriptSearch.cs            find and replace in the editor's text
+  Edit\WindowPlacing.cs           where the application's windows go among monitors at different scaling (TDD 8.1)
   Compile\SetupCompiler.cs        makes an installer from a script, or gives every error (TDD 7.1)
   Compile\CompileOutput.cs        a compile with its output: the lines mic.exe prints and the application shows (TDD 7.3)
   Compile\SourceFiles.cs          the files a [Files] entry names
@@ -157,7 +159,7 @@ dotnet run --project multifariousInstaller -- --engine engine\bin\Release\net10.
 
 An installer's own switches for checking (TDD 9.2): `/CHECKPAGES="<folder>"` saves a picture of the language dialog, of every page of the wizard and of a `/SILENT` installation's window in the folder, with `pages.txt` listing each page's controls in Tab order and the name a screen reader is given, and installs nothing; `/LANG=<name>` chooses the language and `/CHECKSCALE=<percent>` the scale.  An uninstaller (`unins000.exe` beside its `unins000.mfi`) takes `/CHECKPAGES` and `/CHECKSCALE` too: one picture of its window, in the record's language, and nothing removed.
 
-The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`, a script's path to open it, `--line <n>` to go to a line of it, `--engine <file>` for the setup engine, and `--show <find|replace|goto|layer|compile|error|about>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
+The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`, a script's path to open it, `--line <n>` to go to a line of it, `--engine <file>` for the setup engine, and `--show <find|replace|goto|layer|compile|error|about|message>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
 
 ```
 dotnet run --no-build --project multifariousInstaller\multifariousInstaller.csproj -- --screenshot multifariousInstaller\shots\main-light.png --theme light tests\multifariousInstaller.Tests\Scripts\Code.iss --show replace
@@ -168,6 +170,10 @@ The editor's colouring is a layer drawn over a text box (TDD 8.5).  After a chan
 `--show compile` compiles the script named, for real, and the picture or report waits for it; `--show error` then goes to the first error in the script.  Both need `--engine`, and a script outside the repository: copy a sample and its folder from `tests\multifariousInstaller.Tests\Scripts\` to the temporary folder, since the installer goes where the script puts it.  After a change to `Ui\OutputPane.cs` or to Compile in the main window, look at the pictures of a compile that works and of one with errors, in light, dark and `--high-contrast`, at `--scale 1`, `--scale 1.5` and `--zoom 200`, and run `--a11y-report` with `--show compile`: it must find no problem.  The progress bar and Stop are there only while a compile runs, so no picture shows them: check those by hand.
 
 `--show about` makes the picture or the report of the About window, in place of the main one.  After a change to `Ui\AboutWindow.cs`, look at its pictures in light, dark and `--high-contrast`, at `--scale 1`, `--scale 1.5` and `--zoom 200`, and run `--a11y-report` with it: it must find no problem.
+
+`--show message` does the same for a message box, the question asked about unsaved changes.  After a change to `Ui\MessageDialog.cs`, to `Zoom.Prepare` or to `UiKit.Scrolling`, look at both windows' pictures at `--zoom 300` as well, where the About window is held to its monitor and scrolls, and run `--a11y-report` with each at `--zoom 300`: it must find no problem, and the scrolling area is a stop for the Tab key only while it scrolls.
+
+Where a window opens on monitors at different scaling can't be seen in a picture (TDD 8.1).  The arithmetic has unit tests.  After a change to `setup\Edit\WindowPlacing.cs`, `Ui\ScreenPlace.cs`, the main window's placement, `Zoom.Prepare` or `engine\Ui\LanguageDialog.cs`, check by hand on two monitors at different scaling, in both directions: the application closed and opened again, normal and maximised; the About window and a message box at zoom 300 %; setup's language dialog dragged from one to the other.  A script can do the first: start the application with `--settings` naming a scratch file that has a `WindowPlace`, read its window's rectangle, close it and read the file.
 
 The icon is one file, `multifariousInstaller\Resources\multifariousInstaller.ico`: the application's, the About window's mark, and the setup engine's, which an installer keeps when its script names no `SetupIconFile` (TDD 8.1).  Its shapes are in `Docs\Design\Artwork\Make-Icon.ps1`.  To change it, change the shapes, draw the files again, look at the preview sheet, and copy the `.ico` over the one in `Resources\` with a command that copies bytes:
 
@@ -191,6 +197,8 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - Colours only through `DynamicResource` from `Ui\Themes\*.xaml`; a new key goes in all three palettes.  The editor's colours are the keys `Code` and the name of a kind of run (`ColourKind` in `setup\Edit\ScriptColours.cs`): a kind added there gets a key in all three, and a test fails without one, or with one under 4.5:1 on `Surface` in light or dark.
 - What the editor does that needs no interface goes in `setup\Edit\`, where the tests reach it: they can't reference the application.  The colouring follows the reader's rules, so a change to what the reader takes as a heading, a comment, a name or a constant, or to Pascal's words, is checked against `ScriptColours` too.
 - Every window: `UiKit.Typeface(this)`, `LanguageManager.Prepare(this)`, `ThemeManager.ApplyTitleBar(this)`, and `Zoom.Prepare(this)` last.  Never set `FontFamily` to a face; use the `UiFont`, `DisplayFont` and `CodeFont` resources.
+- A dialog takes its owner in its constructor and sets it before `Zoom.Prepare`, which holds the window to the owner's monitor (TDD 8.3).  Its content goes in `UiKit.Scrolling` with its buttons below, so everything can be reached when the window is held to less than its content.
+- A window's place on the screen is worked out in screen pixels: the arithmetic in `setup\Edit\WindowPlacing.cs`, the monitors and the move in `Ui\ScreenPlace.cs`.  Never from `SystemParameters`, whose measures are the main monitor's, nor from a window's `Left`, `Top`, `Width` and `Height`, whose units are those of the monitor it is on.
 - Messages through `MessageDialog.Show`, never `MessageBox.Show`.
 - Shortcuts are defined in `ShortcutTable` and nowhere else.
 - A control without text has an `AutomationProperties.Name`.
@@ -221,6 +229,8 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - A check picture's window never has the keyboard, and a text box that has never had it draws no selection.  `ScriptEditor.ShowSelectionForCheck` has the box draw one for a picture.
 - Fluent's own text box drew nothing at all with `--high-contrast`, neither its frame nor its text (seen 31 December 2026).  A text box is given the palette's colours where it is made, as `FindBar` does.
 - Fluent's own colour for a link follows the theme of Windows, not the palette in use: light blue on white with `--high-contrast` on a computer set to dark (seen 1 January 2027).  A `Hyperlink` is given the palette's `Link` where it is made, as the About window does.
+- With `--high-contrast` on a computer set to dark, Fluent's scroll bars don't show in a picture: the editor's and a dialog's alike (seen 1 January 2027).  Not yet looked at in a contrast theme of Windows' own.
+- A script that reads a window's rectangle or a monitor's is given scaled numbers unless its thread is aware of each monitor's scaling: call `SetThreadDpiAwarenessContext` with -4 round the calls.  A menu's popup is a window its owner owns too, so a script that waits for a dialog takes the owned window that is still there after a pause.
 - Inside a class made from `Border`, `BackgroundProperty` is the border's.  For another control write `Control.BackgroundProperty`.
 - WPF has a `TextSearch` of its own in `System.Windows.Controls`, which is why the library's is `ScriptSearch`.
 - Designated Driver counts an untracked file as an uncommitted change and won't update branches until the tree is clean.  Keep a draft that isn't ready to commit in an ignored folder, or list it in `.git\info\exclude`.

@@ -18,12 +18,16 @@ public sealed class MessageDialog : Window
 {
     private MessageBoxResult _result;
 
-    private MessageDialog(string text, string title, IReadOnlyList<(MessageBoxResult Result, string Label)> buttons, MessageBoxImage image, MessageBoxResult defaultResult)
+    /// <param name="owner">The window it opens over, whose monitor it is kept to (TDD 8.3); with none it opens in the
+    /// middle of the screen and is kept to the main monitor.</param>
+    private MessageDialog(Window? owner, string text, string title, IReadOnlyList<(MessageBoxResult Result, string Label)> buttons, MessageBoxImage image, MessageBoxResult defaultResult)
     {
         Title = title;
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
-        ShowInTaskbar = false;
+        if (owner is not null) Owner = owner;
+        WindowStartupLocation = owner is not null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
+        ShowInTaskbar = owner is null;
         UseLayoutRounding = true;
         UiKit.Typeface(this);
         this.Themed(BackgroundProperty, "Surface");
@@ -42,8 +46,8 @@ public sealed class MessageDialog : Window
         {
             Text = text,
             TextWrapping = TextWrapping.Wrap,
-            // A line no wider than reads easily, and never wider than the screen at the zoom in use.
-            MaxWidth = Math.Min(440, SystemParameters.WorkArea.Width * 0.8 / Zoom.Transform.ScaleX),
+            // A line no wider than reads easily, and never wider than the monitor the box opens on at the zoom in use.
+            MaxWidth = Math.Min(440, Zoom.Limit(owner).Width * 0.8 / Zoom.Transform.ScaleX),
             VerticalAlignment = VerticalAlignment.Center,
         };
         message.SetResourceReference(TextBlock.StyleProperty, "Body");
@@ -85,8 +89,14 @@ public sealed class MessageDialog : Window
             chosen = first;
         }
 
-        var panel = new StackPanel();
-        panel.Children.Add(body);
+        // The window is held to its monitor (Zoom.Prepare), so a long message at a high zoom can be taller than it:
+        // the message scrolls, and the buttons stay below it.
+        var panel = new Grid();
+        panel.RowDefinitions.Add(new RowDefinition());
+        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var area = UiKit.Scrolling(body, title);
+        Grid.SetRow(row, 1);
+        panel.Children.Add(area);
         panel.Children.Add(row);
         Content = panel;
         Zoom.Prepare(this);
@@ -119,21 +129,17 @@ public sealed class MessageDialog : Window
     public static MessageBoxResult Show(Window? owner, string text, string title, IReadOnlyList<(MessageBoxResult Result, string Label)> buttons,
         MessageBoxImage image = MessageBoxImage.None, MessageBoxResult defaultResult = MessageBoxResult.None)
     {
-        var dialog = new MessageDialog(text, title, buttons, image, defaultResult);
+        // The owner is settled before the box is made: its monitor gives the box its limits.
         owner ??= Application.Current?.MainWindow is { IsVisible: true } main ? main : null;
-        if (owner is not null && owner != dialog)
-        {
-            dialog.Owner = owner;
-            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        }
-        else
-        {
-            dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            dialog.ShowInTaskbar = true;
-        }
+        var dialog = Make(owner, text, title, buttons, image, defaultResult);
         dialog.ShowDialog();
         return dialog._result;
     }
+
+    /// <summary>The box for a message, not yet shown: what Show shows, and what a check's picture is of (TDD 9.2).</summary>
+    public static MessageDialog Make(Window? owner, string text, string title, IReadOnlyList<(MessageBoxResult Result, string Label)> buttons,
+        MessageBoxImage image = MessageBoxImage.None, MessageBoxResult defaultResult = MessageBoxResult.None) =>
+        new MessageDialog(owner, text, title, buttons, image, defaultResult);
 
     /// <summary>The buttons, in Windows' order (the interface mirrors them right to left).</summary>
     private static IEnumerable<(MessageBoxResult, string)> ButtonsOf(MessageBoxButton buttons) => buttons switch
