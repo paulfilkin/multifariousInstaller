@@ -66,6 +66,8 @@
   nothing, `/VERYSILENT` shows nothing, and `/SUPPRESSMSGBOXES` and `/NORESTART` are accepted.  Exit code 0
   when uninstalled, 2 when the answer was No, 1 when the installation's record is missing or damaged.  A file that
   can't be deleted is left and the rest still goes.  An installation for all users is not made yet.
+- `unins000.exe /HELP` and `/?` list the uninstaller's switches and remove nothing.  Before, the switch was passed
+  over and the uninstaller asked its question, as one Inno Setup made does.
 - An installer installs over an installation Inno Setup made and takes it over: the same folder, Start menu folder,
   tasks and uninstall entry, with its own uninstaller in place of Inno Setup's.  A file only the older version
   installed is left when the application is uninstalled.

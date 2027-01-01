@@ -638,6 +638,40 @@ public class EngineTests
     }
 
     /// <summary>
+    /// <c>/HELP</c> and <c>/?</c> given to an uninstaller (TDD 6.7): it lists its switches and removes nothing.  With
+    /// a silent switch and <c>/SUPPRESSMSGBOXES</c> it shows nothing, so the test can run it.  It ends before a copy
+    /// is made, so the temporary folder, which is the test's, stays empty.
+    /// </summary>
+    [Theory]
+    [InlineData("/HELP /VERYSILENT /SUPPRESSMSGBOXES")]
+    [InlineData("/? /VERYSILENT /SUPPRESSMSGBOXES")]
+    [InlineData("/SILENT /SUPPRESSMSGBOXES /NORESTART /help")]
+    public void ThePublishedEngine_AsAnUninstaller_AnswersHelp_AndRemovesNothing(string switches)
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Empty();
+        var id = "multifariousInstaller.Tests." + Guid.NewGuid().ToString("N");
+        var temporary = test.Path("Temp");
+        Directory.CreateDirectory(temporary);
+        Installation(test, engine!, id, $@"Software\multifariousInstaller.Tests\{id}", Texts(test, "en"), registry: false);
+
+        Assert.Equal(0, Run(test.Path(@"App\unins000.exe"), switches, temporary));
+
+        // Everything the record lists is still there, with the uninstaller and the record.
+        Assert.True(File.Exists(test.Path(@"App\Notes.txt")));
+        Assert.True(File.Exists(test.Path(@"App\Program\Help\Index.txt")));
+        Assert.True(File.Exists(test.Path(@"Shortcuts\Sample Notes.lnk")));
+        Assert.True(File.Exists(test.Path(@"App\unins000.exe")));
+        Assert.True(File.Exists(test.Path(@"App\unins000.mfi")));
+
+        // No copy was made, and no log.
+        Assert.Empty(Directory.GetFileSystemEntries(temporary));
+    }
+
+    /// <summary>
     /// An installation made by the test in its folder <c>App</c>: two files, a folder, a shortcut's file elsewhere,
     /// the engine as its uninstaller, and the record that lists them.
     /// </summary>

@@ -4,9 +4,9 @@ namespace MultifariousInstaller.Engine;
 
 /// <summary>
 /// The engine's own texts, in English.  Everything else it shows comes from the installer's message files.  These
-/// are what it reports when it has no installer's data or record to take a text from, the list of its switches, and
-/// why it won't install from an installer yet: each of those goes when the part it names is built (TDD 5.1), and
-/// its text with it.
+/// are what it reports when it has no installer's data or record to take a text from, the lists of setup's switches
+/// and the uninstaller's, and why it won't install from an installer yet: each of those goes when the part it names
+/// is built (TDD 5.1), and its text with it.
 /// </summary>
 internal static class EngineTexts
 {
@@ -38,6 +38,21 @@ internal static class EngineTexts
         "Accepted. This version of setup has nothing for them to change.\r\n\r\n" +
         "/HELP, /?\r\n" +
         "Show this list.";
+
+    /// <summary>What <c>/HELP</c> and <c>/?</c> show from an uninstaller (TDD 6.7): its own switches.</summary>
+    public const string UninstallHelp =
+        "The uninstaller's switches:\r\n\r\n" +
+        "/SILENT, /VERYSILENT\r\n" +
+        "Uninstall without the question: with the progress window, or with no window.\r\n\r\n" +
+        "/SUPPRESSMSGBOXES\r\n" +
+        "With one of those, show no message box.\r\n\r\n" +
+        "/LOG, /LOG=\"file\"\r\n" +
+        "Write a log: in the temporary folder, or to the file.\r\n\r\n" +
+        "/NORESTART\r\n" +
+        "Accepted. This version of the uninstaller has nothing for it to change.\r\n\r\n" +
+        "/HELP, /?\r\n" +
+        "Show this list.";
+
     public const string NoInstaller = "This program holds no installer.";
     public const string Damaged = "This installer is damaged, or was not downloaded completely. Download it again.";
     public const string CannotStart = "Setup could not make its window.";

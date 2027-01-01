@@ -149,10 +149,13 @@ The uninstaller is `unins000.exe` in the installation folder, and Windows' list 
 | `/SUPPRESSMSGBOXES` | With one of the two above, the message for a missing or damaged record is not shown either |
 | `/LOG`, `/LOG="file"` | Writes a log, named `Uninstall Log` and the day |
 | `/NORESTART` | Accepted.  Nothing restarts Windows |
+| `/HELP`, `/?` | Lists these switches, in English, and ends with exit code 0.  Nothing is removed.  With one of the silent switches and `/SUPPRESSMSGBOXES` nothing is shown |
+
+An uninstaller Inno Setup made has no `/HELP`: it passes the switch over and uninstalls, asking first unless it is silent.  This one differs by choice.
 
 | Code | Meaning |
 |---|---|
-| 0 | Uninstalled.  A file that could not be deleted doesn't change it |
+| 0 | Uninstalled.  A file that could not be deleted doesn't change it.  Also what `/HELP` ends with, nothing removed |
 | 1 | Nothing was removed: the installation's record is missing or damaged, the log can't be made, the script's `InitializeUninstall` gave False, or the script's code failed before anything was removed |
 | 2 | The person answered No to the question.  An uninstaller Inno Setup 6.5.4 made gives 1 for this |
 
