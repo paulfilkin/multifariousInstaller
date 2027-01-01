@@ -15,7 +15,8 @@ namespace MultifariousInstaller.Engine;
 /// the question, removes the installation, tells the uninstaller how that ended, waits for it to end, and then
 /// removes it, the record and the folder.  So whoever started the uninstaller gets its exit code when the work is
 /// done, as from one Inno Setup made (TDD 6.7).  The code runs in the one program from start to end, so what one of
-/// its events keeps in a variable a later one reads.
+/// its events keeps in a variable a later one reads.  With <c>/HELP</c> or <c>/?</c> it lists its switches and
+/// removes nothing.
 /// </summary>
 internal static class UninstallProgram
 {
@@ -53,6 +54,10 @@ internal static class UninstallProgram
     /// <returns>The uninstaller's exit code (TDD 6.7).</returns>
     public static int Run(string uninstaller, SetupCommandLine line, string[] arguments)
     {
+        // Before the record is read and before a copy is made: nothing is removed, and nothing is left in the
+        // temporary folder.
+        if (line.Help) return Help(line);
+
         copy = line.CopyOf is not null;
         var record = UninstallRecord.Read(Path.Combine(Path.GetDirectoryName(uninstaller) ?? "", Installer.RecordName));
         if (record is null)
@@ -66,6 +71,20 @@ internal static class UninstallProgram
         if (line.CheckPages is not null) return PagePictures.Run(record, line);
 
         return copy ? Second(record, line) : First(record, uninstaller, line, arguments);
+    }
+
+    /// <summary>
+    /// <c>/HELP</c> and <c>/?</c>: the uninstaller's own switches, in English, and exit code 0 as setup's gives
+    /// (TDD 6.7).  With a silent switch and <c>/SUPPRESSMSGBOXES</c> nothing is shown.  An uninstaller Inno Setup made
+    /// passes the switch over and uninstalls, asking first unless it is silent (checked 1 January 2027); this one
+    /// differs by choice.
+    /// </summary>
+    private static int Help(SetupCommandLine line)
+    {
+        if (!line.SuppressMessageBoxes) Win32.MessageBox(0, EngineTexts.UninstallHelp, EngineTexts.Title, Win32.MbOk | Win32.MbIconInformation);
+
+        // 0 has no other name among the uninstaller's codes.  Nothing was removed.
+        return UninstallExit.Uninstalled;
     }
 
     /// <summary>The uninstaller in the installation folder: it starts the copy, and gives the exit code the copy

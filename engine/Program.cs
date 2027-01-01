@@ -28,7 +28,8 @@ internal static class Program
         {
             if (line.Check) return Check(state, package);
 
-            // With no installer's data, beside an installation's record, it is that installation's uninstaller.
+            // With no installer's data, beside an installation's record, it is that installation's uninstaller, which
+            // answers /HELP with its own switches (TDD 6.7).
             if (state == PackageState.None && UninstallProgram.Find(line) is { } uninstaller) return UninstallProgram.Run(uninstaller, line, args);
             if (line.Help) return Help(line);
             if (state != PackageState.Good || package is null) return Stop(line, state == PackageState.Damaged ? EngineTexts.Damaged : EngineTexts.NoInstaller);

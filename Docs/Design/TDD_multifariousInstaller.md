@@ -205,7 +205,7 @@ One program is the setup, and a copy of it in the installation folder is the uni
 - data that is cut short or changed: it reports that the installer is damaged and should be downloaded again, and ends with exit code 1;
 - good data: setup starts (section 5.1).
 
-The engine's own texts are English, in `engine\EngineTexts.cs`.  Those for no data and damaged data are needed where there is no data to take a text from, and the uninstaller's for a record that is missing or damaged where there is no record to take one from.  The list of switches that `/HELP` shows is English too (section 6.1), as the log's lines are (section 6.5).  The others are there until the part each names is built, and go with the work that builds it: why setup won't install from an installer (section 5.1).  A failure in a script's `[Code]` is reported in English as well, by the library (section 4.6).  Everything else the engine shows comes from the language's messages, which the uninstaller has from its record.  Where a log can't be made, the engine shows the file and Windows' own words for why, and has no text of its own.  `/CHECK` and `/CHECKPAGES` are for checking (section 9.2).
+The engine's own texts are English, in `engine\EngineTexts.cs`.  Those for no data and damaged data are needed where there is no data to take a text from, and the uninstaller's for a record that is missing or damaged where there is no record to take one from.  The lists of switches that `/HELP` shows, setup's and the uninstaller's, are English too (sections 6.1 and 6.7), as the log's lines are (section 6.5).  The others are there until the part each names is built, and go with the work that builds it: why setup won't install from an installer (section 5.1).  A failure in a script's `[Code]` is reported in English as well, by the library (section 4.6).  Everything else the engine shows comes from the language's messages, which the uninstaller has from its record.  Where a log can't be made, the engine shows the file and Windows' own words for why, and has no text of its own.  `/CHECK` and `/CHECKPAGES` are for checking (section 9.2).
 
 ### 5.1 The wizard
 
@@ -441,13 +441,16 @@ A per-user installer (`PrivilegesRequired=lowest`) installs for the account that
 | `/SUPPRESSMSGBOXES` | With one of the two above, the message for a missing or damaged record is not shown either.  Alone it does nothing |
 | `/NORESTART` | Accepted.  Nothing restarts Windows |
 | `/LOG`, `/LOG="file"` | Write a log (section 6.5).  One that can't be made ends the uninstaller with exit code 1 and nothing removed |
+| `/HELP`, `/?` | Lists the uninstaller's switches in a message box, in English, and ends with exit code 0.  Nothing is removed, and no copy is made.  With one of the silent switches and `/SUPPRESSMSGBOXES` nothing is shown |
 | `/NOSTYLE`, `/REDIRECTIONGUARD`, `/NOREDIRECTIONGUARD` | Accepted and ignored |
 
-The list is Inno Setup's own, from its help (Uninstaller Command Line Parameters, read 31 December 2026).  An unknown switch is not an error.
+The list is Inno Setup's own, from its help (Uninstaller Command Line Parameters, read 31 December 2026), apart from `/HELP` and `/?`, which its help doesn't have for the uninstaller.  An unknown switch is not an error.
+
+`/HELP` and `/?` differ from Inno Setup by choice (decided 1 January 2027).  An uninstaller Inno Setup 6.5.4 made passes them over as it does any unknown switch: alone, each asks the uninstall question, and beside `/VERYSILENT /SUPPRESSMSGBOXES` it uninstalls and ends with exit code 0 (checked 1 January 2027).  This one lists its switches and removes nothing, so that someone who asks what it takes is answered, as setup answers (section 6.1).  The text is `EngineTexts.UninstallHelp`, and the box's title is "Setup", since the list is shown before the record is read.  No tool is known to pass the switch to an uninstaller; one that passed it beside the silent switches would get exit code 0 from both, with the installation removed by Inno Setup's and left by this one.
 
 | Code | Meaning |
 |---|---|
-| 0 | Uninstalled.  A file that could not be deleted doesn't change it |
+| 0 | Uninstalled.  A file that could not be deleted doesn't change it.  Also what `/HELP` ends with, nothing removed |
 | 1 | The record is missing or damaged, the log can't be made, the script's `InitializeUninstall` gave False, or the script's code failed there or at `usUninstall`; nothing was removed |
 | 2 | The person answered No to the question |
 
