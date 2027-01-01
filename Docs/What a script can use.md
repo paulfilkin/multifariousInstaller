@@ -34,7 +34,7 @@ A relative path in a script is relative to the script's folder, also when it is 
 - `/DName=value` on `mic.exe`'s command line defines a name before the script is read, so an `#ifndef` gives a default.
 - A `{#Name}` that isn't defined is an error, except in a line that starts with `;` outside `[Code]`.  In a comment in `[Code]` it is an error too.
 
-Not supported: expressions, functions, `#if`, `#ifdef`, `#else`, `#elif`, `#for`, `#sub`, macros, `#include <file>`, and an included file's name that starts `compiler:`.
+Not supported: expressions, functions, `#if`, `#ifdef`, `#ifexist`, `#ifnexist`, `#else`, `#elif`, `#for`, `#sub`, macros, `#include <file>`, and an included file's name that starts `compiler:`.
 
 ## Sections and parameters
 

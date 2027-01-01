@@ -129,7 +129,8 @@ public partial class MainWindow : Window
         // Screenshot mode places and sizes the window itself.
         if (!settings.ReadOnly) WindowFit.Attach(this, MinWidth, MinHeight);
 
-        // Zoom (TDD 8.3): the area below the top bar, at the level saved; Ctrl+wheel over it changes the level.
+        // Zoom (TDD 8.3): the area between the top bar and the status bar, at the level saved; Ctrl+wheel over it
+        // changes the level.
         Body.LayoutTransform = Ui.Zoom.Transform;
         // Windows' text size multiplies into it unless the setting turns that off.
         Ui.Zoom.FollowTextSize = settings.FollowTextSize;
@@ -738,7 +739,8 @@ public partial class MainWindow : Window
 
     // ---- zoom (TDD 8.3) ----
 
-    /// <summary>Draws the area below the top bar, and every other window, at a level without saving it.</summary>
+    /// <summary>Draws the area between the top bar and the status bar, and every other window, at a level without
+    /// saving it.</summary>
     public void ShowZoom(double level) => Ui.Zoom.Set(level);
 
     /// <summary>Zooms to a level, saves it, and reports it in the status bar.</summary>

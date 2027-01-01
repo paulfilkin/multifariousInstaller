@@ -13,9 +13,9 @@ namespace MultifariousInstaller.Engine;
 /// (TDD 7.2).  With good data it chooses setup's language, asking where the script calls for it, and shows the
 /// wizard (TDD 5.1), which installs; with <c>/SILENT</c> or <c>/VERYSILENT</c> it installs with no wizard (TDD 6.2).
 /// With no data, with data that is damaged, or with an installer it can't install from yet, it reports why and ends
-/// with Setup's exit code for failing to start (TDD 6.4).  A script's <c>[Code]</c> is told of setup's start before
-/// anything is shown, and of its end however it ends (TDD 4.6).  With no data and an installation's record beside
-/// it, it is that installation's uninstaller (TDD 5.3).
+/// with Setup's exit code for failing to start (TDD 6.4).  A script's <c>[Code]</c> is told of setup's start once
+/// the language is chosen, which is after the language dialog where there is one, and of its end however it ends
+/// (TDD 4.6).  With no data and an installation's record beside it, it is that installation's uninstaller (TDD 5.3).
 /// </summary>
 internal static class Program
 {

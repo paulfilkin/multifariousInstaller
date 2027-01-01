@@ -41,7 +41,7 @@ public sealed class AppSettings
     /// <summary>Scripts opened recently, most recent first.</summary>
     public List<string> RecentScripts { get; set; } = [];
 
-    /// <summary>The zoom of the area below the top bar, as a factor (1.25 for 125 %; TDD 8.3).</summary>
+    /// <summary>The zoom of the area between the top bar and the status bar, as a factor (1.25 for 125 %; TDD 8.3).</summary>
     public double Zoom { get; set; } = Ui.Zoom.Normal;
 
     /// <summary>Windows' text size multiplies into the zoom (Settings › Accessibility; TDD 8.3).</summary>

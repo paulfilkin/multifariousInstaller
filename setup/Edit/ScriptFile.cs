@@ -105,7 +105,7 @@ public sealed class ScriptFile
             }
         }
 
-        if (lf > crLf && lf >= cr) return LineEnding.Lf;
+        if (lf > crLf && lf > cr) return LineEnding.Lf;
         return cr > crLf && cr > lf ? LineEnding.Cr : LineEnding.CrLf;
     }
 
