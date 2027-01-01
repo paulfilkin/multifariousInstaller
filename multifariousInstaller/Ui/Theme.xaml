@@ -13,6 +13,8 @@
     <Geometry x:Key="I.Script">M6,3.5 H14 L18.5,8 V20.5 H6 Z M14,3.5 V8 H18.5 M9,12 H15.5 M9,15.5 H13</Geometry>
     <!-- Stop (a square) and Undo (an arrow turning back, made directional where used). -->
     <Geometry x:Key="I.Stop">M7,7 H17 V17 H7 Z</Geometry>
+    <!-- A triangle pointing on: Compile. -->
+    <Geometry x:Key="I.Play">M8,5 L19,12 L8,19 Z</Geometry>
     <Geometry x:Key="I.Undo">M8.5,5.5 L4,10 L8.5,14.5 M4,10 H14.5 A5,5 0 0 1 14.5,20 H11</Geometry>
     <Geometry x:Key="I.Menu">M4,7 H20 M4,12 H20 M4,17 H20</Geometry>
     <Geometry x:Key="I.Close">M6,6 L18,18 M18,6 L6,18</Geometry>
@@ -366,6 +368,56 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
                     <ScrollViewer x:Name="PART_ContentHost" Focusable="False" Background="Transparent" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The compiler's output (TDD 8.5): a line to a row, close together as lines of text are.  OutputPane sets
+         each line's colour and the code font, and wraps a long line. -->
+    <Style x:Key="OutputRow" TargetType="ListBoxItem">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusFrame}" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <!-- The edge is clear except in high contrast, where it marks the selected row (SelectedEdge). -->
+                    <Border x:Name="Bd" CornerRadius="4" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" Padding="8,0">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrandSoft}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SelectedEdge}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="OutputList" TargetType="ListBox" BasedOn="{StaticResource PlainList}">
+        <Setter Property="ItemContainerStyle" Value="{StaticResource OutputRow}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusFrame}" />
+    </Style>
+
+    <!-- How far a compile has got: a track and its filled part, in the palette's own colours. -->
+    <Style x:Key="Progress" TargetType="ProgressBar">
+        <Setter Property="Height" Value="6" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track" CornerRadius="3" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" />
+                        <Border x:Name="PART_Indicator" CornerRadius="3" Background="{DynamicResource Brand}" HorizontalAlignment="Left" />
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

@@ -1,10 +1,9 @@
-using System.Globalization;
-
 namespace MultifariousInstaller.Cli;
 
 /// <summary>
-/// What the command-line compiler prints, in English (TDD 7.3).  A script's errors are not here: they are the
-/// library's, in <c>ScriptErrors</c>.
+/// What the command-line compiler prints about its command line, in English (TDD 7.3).  A script's errors are not
+/// here: they are the library's, in <c>ScriptErrors</c>.  Nor are the lines of a compile, which the application shows
+/// too: they are the library's, in <c>CompileOutput</c>.
 /// </summary>
 internal static class CliTexts
 {
@@ -33,8 +32,6 @@ internal static class CliTexts
     public const string SeeUsage = "mic /? lists the switches.";
 
     public const string NoScript = "No script is named.";
-
-    public const string Cancelled = "Cancelled. No installer is made.";
 
     // What a switch that is refused asks for.
     public const string SignTool = "a sign tool";
@@ -69,19 +66,4 @@ internal static class CliTexts
         $"More than one script is named: '{first}' and '{second}'. One is compiled at a time.";
 
     public static string ScriptNotAPath(string script) => $"'{script}' is not a path Windows can use.";
-
-    public static string EngineMissing(string engine) =>
-        $"The setup engine, {Path.GetFileName(engine)}, is not beside this program in {Path.GetDirectoryName(engine)}. Every installer is made from it.";
-
-    public static string Compiling(string script) => $"Compiling {script}";
-
-    public static string Progress(int percent) => $"Compressing: {percent} %";
-
-    public static string Made(string installer, long bytes, TimeSpan taken) =>
-        string.Create(CultureInfo.InvariantCulture, $"Installer: {installer} ({bytes:N0} bytes, {taken.TotalSeconds:0.0} s)");
-
-    public static string NotMade(int errors) =>
-        errors == 1 ? "1 error. No installer is made." : $"{errors} errors. No installer is made.";
-
-    public static string Failed(string reason) => $"The compiler failed. {reason}";
 }

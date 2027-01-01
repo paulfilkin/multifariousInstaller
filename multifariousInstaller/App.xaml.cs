@@ -47,11 +47,20 @@ public partial class App : Application
             // The keyboard shortcuts, before any window shows them (TDD 8.4).
             Shortcuts.Load(settings.Shortcuts);
 
-            var window = new MainWindow(settings);
+            var window = new MainWindow(settings)
+            {
+                Engine = args.Engine is { } engine ? Path.GetFullPath(engine) : null,
+                SettingsFile = args.Settings is { } named ? Path.GetFullPath(named) : null,
+            };
             MainWindow = window;
             if (args.Zoom is { } zoom) window.ShowZoom(zoom);
-            // A script named on the command line opens in the window (TDD 8.5).
-            if (args.Files.Count > 0) window.OpenAtStart(args.Files[0]);
+            // A script named on the command line opens in the window (TDD 8.5), at a line when one is named.
+            if (args.Files.Count > 0)
+            {
+                window.OpenAtStart(args.Files[0]);
+                if (args.Line is { } line) window.GoToLineAtStart(line);
+            }
+
             if (args.Show is { } show) window.ShowForCheck(show);
             if (screenshot)
             {
@@ -93,7 +102,9 @@ public partial class App : Application
 /// The command line (TDD 9.2).  A script to open, and the switches the checks use:
 /// <c>--screenshot file.png</c> and <c>--a11y-report file.txt</c> (run without settings or log, write the file, exit),
 /// <c>--size 1280x820</c> and <c>--scale 2</c> for the picture, <c>--theme light|dark|system</c>,
-/// <c>--high-contrast</c>, <c>--language code</c>, <c>--zoom 125</c>, and <c>--settings file</c>.
+/// <c>--high-contrast</c>, <c>--language code</c>, <c>--zoom 125</c>, and <c>--settings file</c>.  Besides them,
+/// <c>--engine file</c> names the setup engine for a build that has none beside it, and <c>--line 12</c> the line to
+/// go to in the script named.
 /// </summary>
 public sealed record CommandLine
 {
@@ -112,8 +123,14 @@ public sealed record CommandLine
     public string? Settings { get; init; }
 
     /// <summary>What a check picture or report shows besides the window as it opens (TDD 9.2): <c>layer</c>,
-    /// <c>find</c>, <c>replace</c> or <c>goto</c>.</summary>
+    /// <c>find</c>, <c>replace</c>, <c>goto</c>, <c>compile</c> or <c>error</c>.</summary>
     public string? Show { get; init; }
+
+    /// <summary>The setup engine to compile with (<c>--engine file</c>), for a build that has none beside it.</summary>
+    public string? Engine { get; init; }
+
+    /// <summary>The line to go to in the script named (<c>--line 12</c>), counted from 1.</summary>
+    public int? Line { get; init; }
 
     /// <summary>Scripts named on the command line.</summary>
     public IReadOnlyList<string> Files { get; init; } = [];
@@ -121,7 +138,8 @@ public sealed record CommandLine
     public static CommandLine Parse(string[] a)
     {
         var files = new List<string>();
-        string? screenshot = null, report = null, language = null, settings = null, show = null;
+        string? screenshot = null, report = null, language = null, settings = null, show = null, engine = null;
+        int? line = null;
         int width = 1280, height = 820;
         double? scale = null, zoom = null;
         ThemeChoice? theme = null;
@@ -134,6 +152,9 @@ public sealed record CommandLine
                 case "--a11y-report" when next is not null: report = a[++i]; break;
                 case "--settings" when next is not null: settings = a[++i]; break;
                 case "--show" when next is not null: show = a[++i].ToLowerInvariant(); break;
+                case "--engine" when next is not null: engine = a[++i]; break;
+                case "--line" when next is not null && int.TryParse(next, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 1:
+                    line = n; i++; break;
                 case "--high-contrast": ThemeManager.ForceHighContrast = true; break;
                 case "--language" when next is not null: language = a[++i]; break;
                 case "--zoom" when next is not null && double.TryParse(next.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var z) && z is >= 50 and <= 300:
@@ -151,6 +172,6 @@ public sealed record CommandLine
                     break;
             }
         }
-        return new CommandLine { Screenshot = screenshot, Report = report, Width = width, Height = height, Scale = scale, Theme = theme, Language = language, Zoom = zoom, Settings = settings, Show = show, Files = files };
+        return new CommandLine { Screenshot = screenshot, Report = report, Width = width, Height = height, Scale = scale, Theme = theme, Language = language, Zoom = zoom, Settings = settings, Show = show, Engine = engine, Line = line, Files = files };
     }
 }

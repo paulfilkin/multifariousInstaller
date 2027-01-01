@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using MultifariousInstaller.Setup.Compile;
 
 namespace MultifariousInstaller.Cli;
@@ -19,12 +18,13 @@ internal static class ExitCode
 /// <summary>
 /// One run of the command-line compiler (TDD 7.3): reads the command line, compiles the script with the library's
 /// compiler, and prints as it goes.  Progress and the installer go to the output, and errors to the error output, a
-/// script's as <c>file(line): message</c> lines.
+/// script's as <c>file(line): message</c> lines.  The lines of a compile are the library's
+/// (<see cref="CompileOutput"/>), so the application shows the same.
 /// </summary>
 internal static class CompilerRun
 {
     /// <summary>The published setup engine's file name.  The program looks for it beside itself.</summary>
-    public const string EngineName = "multifariousInstaller.Engine.exe";
+    public const string EngineName = SetupCompiler.EngineName;
 
     /// <param name="engine">The setup engine every installer is made from.</param>
     /// <param name="compilerFolder">The folder that holds the bundled message files.  Left out, the folder the
@@ -61,15 +61,6 @@ internal static class CompilerRun
             return ExitCode.NotRun;
         }
 
-        if (!File.Exists(engine))
-        {
-            errors.WriteLine(CliTexts.EngineMissing(engine));
-            return ExitCode.NotRun;
-        }
-
-        var everything = line.Printing == Printing.Everything;
-        if (everything) output.WriteLine(CliTexts.Compiling(script));
-
         var request = new CompileRequest(script, engine)
         {
             Defines = line.Defines,
@@ -77,55 +68,21 @@ internal static class CompilerRun
             OutputFolder = line.OutputFolder,
             OutputName = line.OutputName,
         };
-        var progress = line.Printing == Printing.Errors ? null : new Tenths(output);
-        var taken = Stopwatch.StartNew();
 
-        CompileResult result;
-        try
+        // The lines are the library's, which the application shows too.  Here each goes to one output or the other,
+        // or is left out: /Q prints nothing to the output, and /Qp the progress alone.
+        var run = CompileOutput.Run(request, printed =>
         {
-            result = SetupCompiler.Compile(request, progress, cancelled);
-        }
-        catch (OperationCanceledException)
-        {
-            errors.WriteLine(CliTexts.Cancelled);
-            return ExitCode.NotCompiled;
-        }
-        catch (Exception error)
-        {
-            // Not the script's fault, and not one the compiler knows how to report.
-            errors.WriteLine(CliTexts.Failed(error.Message));
-            return ExitCode.NotRun;
-        }
+            if (printed.IsProblem) errors.WriteLine(printed.Text);
+            else if (line.Printing == Printing.Everything || (line.Printing == Printing.Progress && printed.Kind == OutputKind.Progress))
+                output.WriteLine(printed.Text);
+        }, cancelled: cancelled);
 
-        if (!result.Succeeded)
+        return run.End switch
         {
-            foreach (var error in result.Errors) errors.WriteLine(error);
-            errors.WriteLine(CliTexts.NotMade(result.Errors.Count));
-            return ExitCode.NotCompiled;
-        }
-
-        if (everything) output.WriteLine(CliTexts.Made(result.Installer!, new FileInfo(result.Installer!).Length, taken.Elapsed));
-        return ExitCode.Made;
-    }
-
-    /// <summary>
-    /// Prints how far the compressing has got each time it passes another tenth.  The compiler reports from more than
-    /// one thread, one report at a time.
-    /// </summary>
-    private sealed class Tenths(TextWriter output) : IProgress<CompileProgress>
-    {
-        private readonly Lock gate = new();
-        private int printed;
-
-        public void Report(CompileProgress value)
-        {
-            var tenth = (int)(value.Fraction * 10);
-            lock (gate)
-            {
-                if (tenth <= printed) return;
-                printed = tenth;
-                output.WriteLine(CliTexts.Progress(tenth * 10));
-            }
-        }
+            CompileEnd.Made => ExitCode.Made,
+            CompileEnd.NotCompiled or CompileEnd.Cancelled => ExitCode.NotCompiled,
+            _ => ExitCode.NotRun,
+        };
     }
 }

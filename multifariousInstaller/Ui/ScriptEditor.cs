@@ -46,6 +46,10 @@ public sealed class ScriptEditor : AdornerDecorator
     /// <summary>The match the find bar found last, marked for as long as it is the selection: -1 with none.</summary>
     private int _matchStart = -1, _matchLength;
 
+    /// <summary>The line of the error last gone to, counted from 0, marked for as long as the caret is on it: -1
+    /// with none.</summary>
+    private int _errorLine = -1;
+
     public ScriptEditor()
     {
         // A script reads left to right in every interface language.
@@ -93,11 +97,19 @@ public sealed class ScriptEditor : AdornerDecorator
         {
             _read = false;
             _matchStart = -1;
+            _errorLine = -1;
             Stale();
             Changed?.Invoke();
         };
         _box.SelectionChanged += (_, _) =>
         {
+            // An error's line is marked only while the caret is on it.
+            if (_errorLine >= 0 && Place(_box.CaretIndex).Line != _errorLine)
+            {
+                _errorLine = -1;
+                Stale();
+            }
+
             // A match is marked only while it is the selection.
             if (_matchStart >= 0 && (_box.SelectionStart != _matchStart || _box.SelectionLength != _matchLength)) ClearMatch();
 
@@ -206,6 +218,18 @@ public sealed class ScriptEditor : AdornerDecorator
         Lines();
         var index = Math.Clamp(line, 1, _starts.Length) - 1;
         Select(_starts[index], 0);
+    }
+
+    /// <summary>
+    /// Goes to the line of an error the compiler found, counted from 1, and marks it: a pointer beside its number in
+    /// the colour for errors, as a match the find bar found has one in the colour for matches.  The mark lasts while
+    /// the caret is on the line and the text is as it was.
+    /// </summary>
+    public void ShowError(int line)
+    {
+        GoToLine(line);
+        _errorLine = Place(_box.CaretIndex).Line;
+        Stale();
     }
 
     /// <summary>Selects a run of the text and brings it into view.</summary>
@@ -418,6 +442,8 @@ public sealed class ScriptEditor : AdornerDecorator
             {
                 var number = Words((line + 1).ToString(CultureInfo.InvariantCulture), numbers);
                 gutter.DrawText(number, new Point(_numbers.Width - pad - number.Width, edge.Top));
+                // The line of an error gone to.  A match on the same line draws its own pointer over this one.
+                if (line == _errorLine) Pointer(gutter, UiKit.Res<Brush>("Danger"), edge, lead, pointer);
             }
 
             // The match: its fill, drawn before the line's characters, and the pointer where it starts.
@@ -431,21 +457,7 @@ public sealed class ScriptEditor : AdornerDecorator
                     // Square, so that none of the box's own selection shows at its corners.
                     colours.DrawRectangle(mark, null, new Rect(left.TopLeft, right.BottomRight));
 
-                if (matchFrom == _selectionStart)
-                {
-                    var middle = edge.Top + edge.Height / 2;
-                    var half = Math.Round(pointer * 0.75);
-                    var shape = new StreamGeometry();
-                    using (var figure = shape.Open())
-                    {
-                        figure.BeginFigure(new Point(lead, middle - half), true, true);
-                        figure.LineTo(new Point(lead + pointer, middle), true, false);
-                        figure.LineTo(new Point(lead, middle + half), true, false);
-                    }
-
-                    shape.Freeze();
-                    gutter.DrawGeometry(mark, null, shape);
-                }
+                if (matchFrom == _selectionStart) Pointer(gutter, mark, edge, lead, pointer);
             }
 
             var position = column;
@@ -460,6 +472,24 @@ public sealed class ScriptEditor : AdornerDecorator
 
             Run(colours, text, position, end, plain, start - column, Words);
         }
+    }
+
+    /// <summary>Draws the pointer before a line's number: a triangle that points at the line, as wide as
+    /// <paramref name="width"/> and <paramref name="left"/> from the strip's edge.</summary>
+    private static void Pointer(DrawingContext gutter, Brush brush, Rect line, double left, double width)
+    {
+        var middle = line.Top + line.Height / 2;
+        var half = Math.Round(width * 0.75);
+        var shape = new StreamGeometry();
+        using (var figure = shape.Open())
+        {
+            figure.BeginFigure(new Point(left, middle - half), true, true);
+            figure.LineTo(new Point(left + width, middle), true, false);
+            figure.LineTo(new Point(left, middle + half), true, false);
+        }
+
+        shape.Freeze();
+        gutter.DrawGeometry(brush, null, shape);
     }
 
     /// <summary>Draws a run of one line in its colour, and the part of it that is selected in the colour of selected

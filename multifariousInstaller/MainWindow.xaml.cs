@@ -1,12 +1,17 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using MultifariousInstaller.Core;
 using MultifariousInstaller.Resources;
+using MultifariousInstaller.Setup.Compile;
 using MultifariousInstaller.Setup.Edit;
+using MultifariousInstaller.Setup.Script;
 using MultifariousInstaller.Ui;
 
 namespace MultifariousInstaller;
@@ -17,9 +22,30 @@ public partial class MainWindow : Window
     /// <summary>How many scripts the menu's Recent list keeps.</summary>
     private const int MostRecent = 10;
 
+    /// <summary>The least the compiler's output and the editor above it are left with.</summary>
+    private const double LeastHeight = 80;
+
     private readonly AppSettings _settings;
     private readonly ScriptEditor _editor = new();
     private readonly FindBar _bar;
+    private readonly OutputPane _pane = new();
+    private readonly GridSplitter _splitter;
+    private readonly RowDefinition _paneRow = new() { Height = new GridLength(0) };
+
+    /// <summary>The compile that is running, or null with none.</summary>
+    private CancellationTokenSource? _compiling;
+
+    /// <summary>The installer the last compile made, which Run and Show in folder are for.</summary>
+    private string? _installer;
+
+    /// <summary>The height the output was opened at, to tell whether the splitter has changed it since.</summary>
+    private double _opened;
+
+    /// <summary>The errors the last compile found.</summary>
+    private IReadOnlyList<ScriptError> _errors = [];
+
+    /// <summary>The window was closed while a compile ran: it closes once the compile has ended.</summary>
+    private bool _leaving;
 
     /// <summary>The script's byte-order mark and line ending, which a save keeps (TDD 8.5).</summary>
     private ScriptFile _file = ScriptFile.New();
@@ -48,17 +74,47 @@ public partial class MainWindow : Window
         VersionText.Text = string.Format(Strings.Status_Version, Version);
         StatusLeft.Text = Strings.Status_Ready;
 
-        // The editor, with its bar above it.  The window opens on a script not yet saved, as New leaves it.
+        // The editor, with its bar above it and the compiler's output below it, which takes no room until a compile
+        // opens it.  The window opens on a script not yet saved, as New leaves it.
         _bar = new FindBar(_editor);
-        var view = new DockPanel();
-        DockPanel.SetDock(_bar, Dock.Top);
+        _splitter = new GridSplitter
+        {
+            Height = 5,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ResizeDirection = GridResizeDirection.Rows,
+            ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+            // What an arrow key moves it by, once F6 or Tab has brought the keyboard to it.
+            KeyboardIncrement = 16,
+            Visibility = Visibility.Collapsed,
+            FocusVisualStyle = UiKit.Res<Style>("KeyboardFocusFrame"),
+        };
+        _splitter.SetResourceReference(Control.BackgroundProperty, "Border");
+        AutomationProperties.SetName(_splitter, Strings.Output_Resize);
+        var view = new Grid();
+        view.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        view.RowDefinitions.Add(new RowDefinition { MinHeight = LeastHeight });
+        view.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        view.RowDefinitions.Add(_paneRow);
+        Grid.SetRow(_editor, 1);
+        Grid.SetRow(_splitter, 2);
+        Grid.SetRow(_pane, 3);
         view.Children.Add(_bar);
         view.Children.Add(_editor);
+        view.Children.Add(_splitter);
+        view.Children.Add(_pane);
         Host.Content = view;
         _editor.Changed += ShowScript;
         _editor.CaretMoved += ShowCaret;
+        _pane.StopAsked += StopCompile;
+        _pane.RunAsked += RunInstaller;
+        _pane.FolderAsked += ShowInFolder;
+        _pane.Closed += () => ShowPane(false);
+        _pane.ErrorChosen += GoToError;
+        _pane.GoesTo = CanGoTo;
+        _pane.Copied += copied => SetStatus(copied ? Strings.Status_Copied : Strings.Output_CopyFailed);
         Shortcuts.Show(OpenButton, "Script.Open", Strings.Script_Open);
         Shortcuts.Show(SaveButton, "Script.Save", Strings.Script_Save);
+        ShowCompiling();
         ShowScript();
         ShowCaret();
         Loaded += (_, _) => _editor.FocusText();
@@ -98,6 +154,7 @@ public partial class MainWindow : Window
             ("Editor.FindNext", _bar.FindNext),
             ("Editor.FindPrevious", _bar.FindPrevious),
             ("Editor.GoToLine", () => _bar.Open(FindMode.GoToLine)),
+            ("Script.Compile", Compile),
             ("Window.NextPanel", NextPanel),
         ]);
         Body.PreviewMouseWheel += (_, e) =>
@@ -373,12 +430,14 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Moves the keyboard on to the next part of the window: from the editor to the top bar, then to the bar above the
-    /// editor when it is open, then back to the editor.  Tab can't do it, as Tab types in the editor (TDD 8.4).
+    /// editor when it is open, then to the compiler's output when that is, then back to the editor.  Tab can't do it,
+    /// as Tab types in the editor (TDD 8.4).
     /// </summary>
     private void NextPanel()
     {
         if (_editor.HasKeyboard) OpenButton.Focus();
         else if (TopBar.IsKeyboardFocusWithin && _bar.IsOpen) _bar.FocusFirst();
+        else if ((TopBar.IsKeyboardFocusWithin || _bar.IsKeyboardFocusWithin) && _pane.IsOpen) _pane.FocusList();
         else _editor.FocusText();
     }
 
@@ -386,8 +445,269 @@ public partial class MainWindow : Window
 
     private void OnSave(object sender, RoutedEventArgs e) => Save(choosePlace: false);
 
+    // ---- compiling (TDD 8.5) ----
+
+    /// <summary>The setup engine named on the command line (<c>--engine</c>, TDD 9.2), for a build that has none
+    /// beside it.</summary>
+    public string? Engine { get; init; }
+
+    /// <summary>The settings file named on the command line (<c>--settings</c>), which a window this one opens is
+    /// given too.</summary>
+    public string? SettingsFile { get; init; }
+
+    /// <summary>Every installer is a copy of the setup engine, which is beside the program as it is beside the
+    /// command-line compiler (TDD 7.3).</summary>
+    private string EnginePath => Engine ?? Path.Combine(AppContext.BaseDirectory, SetupCompiler.EngineName);
+
+    private bool IsCompiling => _compiling is not null;
+
+    /// <summary>The top bar's button is Compile, and Stop while a compile runs.</summary>
+    private void OnCompile(object sender, RoutedEventArgs e)
+    {
+        if (IsCompiling) StopCompile();
+        else Compile();
+    }
+
+    /// <summary>Compiles the script; what goes wrong unexpectedly is reported as any other command's is.</summary>
+    private async void Compile() => await CompileAsync();
+
+    /// <summary>
+    /// Compiles the script in the editor and shows the compiler's output below it.  The compiler reads the script's
+    /// file, so the script is saved first, asking where for one never saved; nothing is compiled when that is
+    /// cancelled.  The compile runs on another thread, and the editor stays usable.
+    /// </summary>
+    public async Task CompileAsync()
+    {
+        if (IsCompiling) return;
+        if ((_path is null || HasUnsavedChanges) && !Save(choosePlace: false)) return;
+        var path = _path!;
+
+        var source = _compiling = new CancellationTokenSource();
+        _installer = null;
+        ShowPane(true);
+        _pane.Start();
+        ShowCompiling();
+        SetStatus(string.Format(Strings.Status_Compiling, Path.GetFileName(path)));
+        Log.Info($"Compiling {path}.");
+
+        // The compiler's lines and its progress come from its threads, and are shown from the window's.
+        var request = new CompileRequest(path, EnginePath);
+        var progress = new Percent(percent => Dispatcher.BeginInvoke(() => _pane.ShowProgress(percent)));
+        CompileRun run;
+        try
+        {
+            run = await Task.Run(() => CompileOutput.Run(request, line => Dispatcher.BeginInvoke(() => _pane.Add(line)), progress, source.Token));
+        }
+        finally
+        {
+            _compiling = null;
+            source.Dispose();
+        }
+
+        // The last lines may still be waiting their turn on this thread: what follows comes after them.
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Normal);
+
+        _installer = run.Installer;
+        _errors = run.Errors;
+        _pane.End(run);
+        ShowCompiling();
+        Log.Info($"The compile ended: {run.End}.");
+        SetStatus(run.End switch
+        {
+            CompileEnd.Made => string.Format(Strings.Status_Made, Path.GetFileName(run.Installer)),
+            CompileEnd.NotCompiled when run.Errors.Count == 1 => Strings.Status_OneError,
+            CompileEnd.NotCompiled => string.Format(CultureInfo.CurrentCulture, Strings.Status_Errors, run.Errors.Count),
+            CompileEnd.Cancelled => Strings.Status_Stopped,
+            _ => Strings.Status_NotCompiled,
+        });
+
+        if (_leaving) Close();
+    }
+
+    /// <summary>For a check picture (<c>--show error</c>, TDD 9.2): compiles, then goes to the first error that has
+    /// a line in the script in the editor.</summary>
+    private async Task CompileThenGoToError()
+    {
+        await CompileAsync();
+        if (_errors.FirstOrDefault(error => error.Origin.Line > 0 && IsOpenScript(error.Origin.File)) is { } first) GoToError(first);
+    }
+
+    /// <summary>Stops the compile that is running.  The compiler leaves no installer, whole or part (TDD 7.1).</summary>
+    private void StopCompile()
+    {
+        if (_compiling is not { } source) return;
+        source.Cancel();
+        _pane.Stopping();
+        CompileButton.IsEnabled = false;
+        SetStatus(Strings.Status_Stopping);
+    }
+
+    /// <summary>Shows the top bar's button as Compile with its shortcut, or as Stop while a compile runs.</summary>
+    private void ShowCompiling()
+    {
+        var compiling = IsCompiling;
+        CompileIcon.Data = UiKit.Res<Geometry>(compiling ? "I.Stop" : "I.Play");
+        AutomationProperties.SetName(CompileButton, compiling ? Strings.Script_Stop : Strings.Script_Compile);
+        // Stop has no shortcut of its own (TDD 8.4).
+        Shortcuts.Show(CompileButton, compiling ? "" : "Script.Compile", compiling ? Strings.Script_Stop : Strings.Script_Compile);
+        CompileButton.IsEnabled = true;
+    }
+
+    /// <summary>Opens the compiler's output at the height it had, or closes it and keeps that height.</summary>
+    private void ShowPane(bool open)
+    {
+        if (open)
+        {
+            if (_paneRow.Height.Value > 0) return;
+            _pane.Open();
+            _splitter.Visibility = Visibility.Visible;
+            // Never more than half of what the window has, whatever its size and zoom were when the height was kept:
+            // the script stays in view above it.
+            var half = Host.ActualHeight / 2;
+            _opened = Math.Max(LeastHeight, half > LeastHeight ? Math.Min(_settings.OutputHeight, half) : _settings.OutputHeight);
+            _paneRow.MinHeight = LeastHeight;
+            _paneRow.Height = new GridLength(_opened);
+        }
+        else
+        {
+            if (_paneRow.Height.Value == 0) return;
+            KeepPaneHeight();
+            _paneRow.MinHeight = 0;
+            _paneRow.Height = new GridLength(0);
+            _splitter.Visibility = Visibility.Collapsed;
+            _pane.Close();
+            // The keyboard was in the output, or in the menu that closed it.
+            _editor.FocusText();
+        }
+    }
+
+    /// <summary>Keeps the output's height for the next time it opens, here and after the program is closed, when the
+    /// splitter has changed it: a height the window made smaller to fit is not what the person chose.</summary>
+    private void KeepPaneHeight()
+    {
+        if (_paneRow.Height.Value == 0 || _paneRow.ActualHeight < LeastHeight) return;
+        if (Math.Abs(_paneRow.ActualHeight - _opened) >= 1) _settings.OutputHeight = _paneRow.ActualHeight;
+    }
+
+    /// <summary>Whether choosing an error leads anywhere: it has a line, or it is about the script in the editor.  One
+    /// about the setup engine or the installer as a whole names a file that is not a script.</summary>
+    private bool CanGoTo(ScriptError error) => error.Origin.Line > 0 || IsOpenScript(error.Origin.File);
+
+    private bool IsOpenScript(string file)
+    {
+        if (_path is null) return false;
+        try
+        {
+            return string.Equals(Path.GetFullPath(file), _path, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (IsFileProblem(ex))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Goes to an error the compiler found.  In the script in the editor, the caret goes to its line, which is marked.
+    /// In another file, one the script includes, the file opens in a window of its own at the line, and the script
+    /// that was compiled stays here with its output.
+    /// </summary>
+    private void GoToError(ScriptError error)
+    {
+        if (!CanGoTo(error)) return;
+        if (IsOpenScript(error.Origin.File))
+        {
+            if (error.Origin.Line > 0) _editor.ShowError(error.Origin.Line);
+            _editor.FocusText();
+            return;
+        }
+
+        // A check picture's window starts nothing.
+        if (_settings.ReadOnly || Environment.ProcessPath is not { } program) return;
+        var start = new ProcessStartInfo(program) { UseShellExecute = false };
+        start.ArgumentList.Add(error.Origin.File);
+        start.ArgumentList.Add("--line");
+        start.ArgumentList.Add(error.Origin.Line.ToString(CultureInfo.InvariantCulture));
+        if (Engine is not null)
+        {
+            start.ArgumentList.Add("--engine");
+            start.ArgumentList.Add(Engine);
+        }
+
+        if (SettingsFile is not null)
+        {
+            start.ArgumentList.Add("--settings");
+            start.ArgumentList.Add(SettingsFile);
+        }
+
+        try
+        {
+            Process.Start(start)?.Dispose();
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            Tell(string.Format(Strings.Output_WindowFailed, error.Origin.File, ex.Message));
+        }
+    }
+
+    /// <summary>Goes to a line of the script named on the command line (<c>--line</c>), once the window is there:
+    /// how a window opened for an error in an included file starts.</summary>
+    public void GoToLineAtStart(int line) => Loaded += (_, _) => _editor.ShowError(line);
+
+    /// <summary>Starts the installer the last compile made, as Windows starts a program, so that one that needs an
+    /// administrator can ask for it.</summary>
+    private void RunInstaller()
+    {
+        if (_installer is not { } installer) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            // The person answered No where Windows asked for an administrator.
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        {
+            Tell(string.Format(Strings.Output_RunFailed, ex.Message));
+        }
+    }
+
+    /// <summary>Opens the installer's folder in Explorer with the installer selected.</summary>
+    private void ShowInFolder()
+    {
+        if (_installer is not { } installer) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{installer}\"") { UseShellExecute = false })?.Dispose();
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            Tell(string.Format(Strings.Output_FolderFailed, ex.Message));
+        }
+    }
+
+    /// <summary>Passes on how far the compressing has got each time it reaches another whole percent.  The compiler
+    /// reports from more than one thread, far more often than that.</summary>
+    private sealed class Percent(Action<int> reached) : IProgress<CompileProgress>
+    {
+        private readonly Lock gate = new();
+        private int shown = -1;
+
+        public void Report(CompileProgress value)
+        {
+            var percent = (int)(value.Fraction * 100);
+            lock (gate)
+            {
+                if (percent <= shown) return;
+                shown = percent;
+            }
+
+            reached(percent);
+        }
+    }
+
     /// <summary>What a check picture or report shows besides the window as it opens (TDD 9.2): the bar above the
-    /// editor open for one of its uses, or the check of the editor's colouring layer.</summary>
+    /// editor open for one of its uses, the check of the editor's colouring layer, or a compile of the script.</summary>
     public void ShowForCheck(string what)
     {
         Loaded += (_, _) =>
@@ -397,6 +717,14 @@ public partial class MainWindow : Window
                 case "find": _bar.OpenForCheck(FindMode.Find); break;
                 case "replace": _bar.OpenForCheck(FindMode.Replace); break;
                 case "goto": _bar.OpenForCheck(FindMode.GoToLine); break;
+                case "compile":
+                    // A real compile of the script named, which the picture or the report waits for.
+                    ScreenshotRunner.Hold(CompileAsync());
+                    break;
+                case "error":
+                    // The same, and then the first error in the script gone to, as Enter on it does.
+                    ScreenshotRunner.Hold(CompileThenGoToError());
+                    break;
                 case "layer":
                     // The box's own text in the colour for errors under the layer, and a selection: where the layer
                     // is in step with the box, none of that colour shows.
@@ -452,6 +780,15 @@ public partial class MainWindow : Window
         menu.Items.Add(Command(Strings.Menu_GoToLine, "Editor.GoToLine", () => _bar.Open(FindMode.GoToLine)));
         menu.Items.Add(new Separator());
 
+        // Compile, which is Stop while a compile runs, and the compiler's output shown or not.
+        menu.Items.Add(IsCompiling
+            ? Command(Strings.Menu_Stop, "", StopCompile, "Stop")
+            : Command(Strings.Menu_Compile, "Script.Compile", Compile, "Play"));
+        var output = new MenuItem { Header = Strings.Menu_Output, IsCheckable = true, IsChecked = _pane.IsOpen };
+        output.Click += (_, _) => ShowPane(!_pane.IsOpen);
+        menu.Items.Add(output);
+        menu.Items.Add(new Separator());
+
         var about = new MenuItem { Header = Strings.Menu_About, Icon = UiKit.Icon("Info", 16) };
         about.Click += (_, _) => new AboutWindow { Owner = this }.ShowDialog();
         menu.Items.Add(about);
@@ -499,12 +836,25 @@ public partial class MainWindow : Window
     {
         base.OnClosing(e);
         if (e.Cancel) return;
-        // Unsaved changes are asked about first; Cancel keeps the window open.
-        if (!MayLeaveScript())
+        // Unsaved changes are asked about first; Cancel keeps the window open.  A window that waited for a compile
+        // to end has asked already.
+        if (!_leaving && !MayLeaveScript())
         {
             e.Cancel = true;
             return;
         }
+
+        // A compile is stopped, and the window closes once it has ended: the compiler takes its part-written
+        // installer away as it stops (TDD 7.1).
+        if (IsCompiling)
+        {
+            _leaving = true;
+            StopCompile();
+            e.Cancel = true;
+            return;
+        }
+
+        KeepPaneHeight();
 
         var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
         // A maximised window Windows has no restored size for gives empty bounds, whose numbers are infinite: the last
