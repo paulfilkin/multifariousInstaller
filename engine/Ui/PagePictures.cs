@@ -163,10 +163,12 @@ internal static class PageReport
             var named = kind is "Box" or "Read-only box" or "List" or "Progress bar" ? lastText : WizardTexts.WithoutKey(text);
             if (kind == "Text") lastText = text;
 
+            // Of a group of choices Tab stops at the one chosen, and the arrow keys reach the others.
             var stops = (style & Win32.WsTabStop) != 0 && kind != "Text";
             report.Append(indent).Append(kind.PadRight(14)).Append('"').Append(OneLine(named)).Append('"');
-            if (Key(text) is { } key && kind is "Button" or "Tick box") report.Append("  key ").Append(key);
+            if (Key(text) is { } key && kind is "Button" or "Tick box" or "Choice") report.Append("  key ").Append(key);
             if (kind == "Tick box") report.Append(Windows.IsTicked(child) ? "  ticked" : "  not ticked");
+            if (kind == "Choice") report.Append(Windows.IsTicked(child) ? "  chosen" : "  not chosen");
             if (stops) report.Append("  tab stop");
             if ((style & Win32.WsDisabled) != 0) report.Append("  disabled");
             if (kind is "Box" or "Read-only box") report.Append("  holds \"").Append(OneLine(text)).Append('"');
@@ -186,7 +188,12 @@ internal static class PageReport
     private static string? Kind(string className, uint style) => className.ToUpperInvariant() switch
     {
         "STATIC" => (style & 0x1F) is Win32.SsIcon or Win32.SsEtchedHorz ? null : "Text",
-        "BUTTON" => (style & 0xF) == Win32.BsAutoCheckBox ? "Tick box" : "Button",
+        "BUTTON" => (style & 0xF) switch
+        {
+            Win32.BsAutoCheckBox => "Tick box",
+            Win32.BsAutoRadioButton => "Choice",
+            _ => "Button",
+        },
         "EDIT" => (style & Win32.EsReadOnly) != 0 ? "Read-only box" : "Box",
         "COMBOBOX" => "List",
         "MSCTLS_PROGRESS32" => "Progress bar",

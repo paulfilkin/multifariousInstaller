@@ -52,14 +52,14 @@ public sealed record RecordItem(RecordKind Kind, string Path, RegistryRoot? Root
 /// shows while it does.  It is the file <c>unins000.mfi</c> beside <c>unins000.exe</c>.  An upgrade adds to it, so
 /// what an earlier version installed and a later one doesn't is still removed.  Its layout: the mark
 /// <c>MFIUNINS</c>, the layout's version, the application, the language with the uninstaller's texts and the
-/// script's custom messages, the Start menu folder's name, the lines, the script's <c>[Code]</c>, and a SHA-256 of
-/// all that, so a record that is cut short or changed is never acted on.
+/// script's custom messages, the Start menu folder's name, the lines, the script's <c>[Code]</c>, the mutexes its
+/// <c>AppMutex</c> names, and a SHA-256 of all that, so a record that is cut short or changed is never acted on.
 /// </summary>
 public sealed class UninstallRecord
 {
     /// <summary>The layout this code writes and reads.  A record of another layout is read as no record.  Layout 3
-    /// added what the uninstaller runs the script's code from.</summary>
-    private const int Version = 3;
+    /// added what the uninstaller runs the script's code from, and layout 4 the mutexes it looks for.</summary>
+    private const int Version = 4;
 
     private static readonly byte[] Mark = "MFIUNINS"u8.ToArray();
 
@@ -91,12 +91,16 @@ public sealed class UninstallRecord
     /// script without code.  The uninstaller runs its events from it (TDD 4.6).</summary>
     public IReadOnlyList<SourceLine> Code { get; init; } = [];
 
+    /// <summary>The mutexes the script's <c>AppMutex</c> names: while one is there the application is running, and
+    /// the uninstaller asks for it to be closed (TDD 6.3).  Empty for a script without the directive.</summary>
+    public IReadOnlyList<string> Mutexes { get; init; } = [];
+
     /// <summary>One of the uninstaller's texts with the application's name where the text has <c>%1</c>.  Empty
     /// for a text the record doesn't have.</summary>
     public string Text(string id) => Language.Messages.ContainsKey(id) ? Language.Message(id, AppName) : "";
 
-    /// <summary>This record with an earlier one's lines before its own, each thing once.  The code is this
-    /// record's: the uninstaller is the latest version's, and runs the latest version's code.</summary>
+    /// <summary>This record with an earlier one's lines before its own, each thing once.  The code and the mutexes
+    /// are this record's: the uninstaller is the latest version's, and runs the latest version's code.</summary>
     public UninstallRecord After(UninstallRecord? earlier)
     {
         if (earlier is null) return this;
@@ -111,7 +115,7 @@ public sealed class UninstallRecord
         {
             AppId = AppId, AppName = AppName, AppFolder = AppFolder, AllUsers = AllUsers,
             ChangesAssociations = ChangesAssociations || earlier.ChangesAssociations, Language = Language,
-            GroupName = GroupName, Items = items, Code = Code,
+            GroupName = GroupName, Items = items, Code = Code, Mutexes = Mutexes,
         };
     }
 
@@ -155,6 +159,9 @@ public sealed class UninstallRecord
                 writer.Write(line.Origin.Line);
                 writer.Write(line.Text);
             }
+
+            writer.Write(Mutexes.Count);
+            foreach (var mutex in Mutexes) writer.Write(mutex);
         }
 
         var bytes = body.ToArray();
@@ -224,10 +231,17 @@ public sealed class UninstallRecord
             var code = new List<SourceLine>();
             for (var i = 0; i < lines; i++) code.Add(new SourceLine(new Origin(reader.ReadString(), reader.ReadInt32()), reader.ReadString()));
 
+            var names = reader.ReadInt32();
+            if (names < 0) return null;
+
+            var mutexes = new List<string>();
+            for (var i = 0; i < names; i++) mutexes.Add(reader.ReadString());
+
             return new UninstallRecord
             {
                 AppId = appId, AppName = appName, AppFolder = appFolder, AllUsers = allUsers,
                 ChangesAssociations = associations, Language = language, GroupName = groupName, Items = items, Code = code,
+                Mutexes = mutexes,
             };
         }
         catch (Exception error) when (error is IOException or FormatException or ArgumentException)

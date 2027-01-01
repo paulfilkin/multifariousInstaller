@@ -34,7 +34,15 @@ internal static class EngineTexts
         "The language.\r\n\r\n" +
         "/NOCANCEL\r\n" +
         "The installation can't be cancelled once it has begun.\r\n\r\n" +
-        "/NORESTART, /RESTARTEXITCODE=number, /SP-, /ALLUSERS, /CURRENTUSER, /CLOSEAPPLICATIONS, /RESTARTAPPLICATIONS\r\n" +
+        "/CLOSEAPPLICATIONS, /NOCLOSEAPPLICATIONS\r\n" +
+        "Close the running programs that use the files to be installed, or leave them running.\r\n\r\n" +
+        "/FORCECLOSEAPPLICATIONS, /NOFORCECLOSEAPPLICATIONS\r\n" +
+        "Close a program that doesn't close when asked, or don't.\r\n\r\n" +
+        "/RESTARTAPPLICATIONS, /NORESTARTAPPLICATIONS\r\n" +
+        "Start the closed programs again afterwards, or start none.\r\n\r\n" +
+        "/LOGCLOSEAPPLICATIONS\r\n" +
+        "List in the log each file looked at for a program using it.\r\n\r\n" +
+        "/NORESTART, /RESTARTEXITCODE=number, /SP-, /ALLUSERS, /CURRENTUSER\r\n" +
         "Accepted. This version of setup has nothing for them to change.\r\n\r\n" +
         "/HELP, /?\r\n" +
         "Show this list.";

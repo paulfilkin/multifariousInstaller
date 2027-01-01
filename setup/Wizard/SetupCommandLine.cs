@@ -76,14 +76,15 @@ public sealed record SetupCommandLine
     /// <summary><c>/LOG="file"</c>: the file to write the log to; null for one in the temporary folder.</summary>
     public string? LogFile { get; init; }
 
-    /// <summary><c>/CLOSEAPPLICATIONS</c> (true) or <c>/NOCLOSEAPPLICATIONS</c> (false); null with neither.
-    /// Nothing closes programs yet (TDD 6.3).</summary>
+    /// <summary><c>/CLOSEAPPLICATIONS</c> (true) or <c>/NOCLOSEAPPLICATIONS</c> (false); null with neither.  With
+    /// both it is true, wherever each comes: Inno Setup's help has the switch that turns closing off ignored beside
+    /// the one that turns it on, and the same for the two pairs below (TDD 6.3).</summary>
     public bool? CloseApplications { get; init; }
 
     /// <summary><c>/FORCECLOSEAPPLICATIONS</c> (true) or <c>/NOFORCECLOSEAPPLICATIONS</c> (false); null with neither.</summary>
     public bool? ForceCloseApplications { get; init; }
 
-    /// <summary><c>/LOGCLOSEAPPLICATIONS</c>.</summary>
+    /// <summary><c>/LOGCLOSEAPPLICATIONS</c>: the log lists each file looked at for a program using it.</summary>
     public bool LogCloseApplications { get; init; }
 
     /// <summary><c>/RESTARTAPPLICATIONS</c> (true) or <c>/NORESTARTAPPLICATIONS</c> (false); null with neither.</summary>
@@ -108,6 +109,10 @@ public sealed record SetupCommandLine
     /// <summary><c>/CHECKSCALE=150</c>: the scale the pages are drawn at for their pictures, in per cent.</summary>
     public int? CheckScale { get; init; }
 
+    /// <summary><c>/CHECKRUNNING="file"</c>: the engine is a program that stays open, for the check that setup closes
+    /// a running program and starts it again (TDD 9.2).  It adds a line to the file when it starts and when it ends.</summary>
+    public string? CheckRunning { get; init; }
+
     /// <summary><c>/LANG=name</c>: the language, by its <c>[Languages]</c> name.</summary>
     public string? Language { get; init; }
 
@@ -120,7 +125,7 @@ public sealed record SetupCommandLine
         bool check = false, help = false, silent = false, verySilent = false, suppress = false, noRestart = false, noCancel = false;
         bool noPrompt = false, noIcons = false, log = false, logClosing = false, allUsers = false, currentUser = false;
         bool? close = null, forceClose = null, restartApplications = null;
-        string? pages = null, language = null, dir = null, group = null, logFile = null;
+        string? pages = null, running = null, language = null, dir = null, group = null, logFile = null;
         IReadOnlyList<string>? tasks = null, mergeTasks = null;
         int? scale = null, restartCode = null;
 
@@ -148,11 +153,11 @@ public sealed record SetupCommandLine
                 case "ALLUSERS": allUsers = true; break;
                 case "CURRENTUSER": currentUser = true; break;
                 case "CLOSEAPPLICATIONS": close = true; break;
-                case "NOCLOSEAPPLICATIONS": close = false; break;
+                case "NOCLOSEAPPLICATIONS": close ??= false; break;
                 case "FORCECLOSEAPPLICATIONS": forceClose = true; break;
-                case "NOFORCECLOSEAPPLICATIONS": forceClose = false; break;
+                case "NOFORCECLOSEAPPLICATIONS": forceClose ??= false; break;
                 case "RESTARTAPPLICATIONS": restartApplications = true; break;
-                case "NORESTARTAPPLICATIONS": restartApplications = false; break;
+                case "NORESTARTAPPLICATIONS": restartApplications ??= false; break;
 
                 case "LOG":
                     log = true;
@@ -160,6 +165,7 @@ public sealed record SetupCommandLine
                     break;
 
                 case "CHECKPAGES" when value is { Length: > 0 }: pages = value; break;
+                case "CHECKRUNNING" when value is { Length: > 0 }: running = value; break;
                 case "LANG" when value is { Length: > 0 }: language = value; break;
                 case "DIR" when value is { Length: > 0 }: dir = value; break;
                 case "GROUP" when value is { Length: > 0 }: group = value; break;
@@ -180,7 +186,7 @@ public sealed record SetupCommandLine
         return new SetupCommandLine
         {
             Arguments = [.. arguments],
-            Check = check, CheckPages = pages, CheckScale = scale, Language = language, Parameters = parameters,
+            Check = check, CheckPages = pages, CheckScale = scale, CheckRunning = running, Language = language, Parameters = parameters,
             Help = help, Silent = silent, VerySilent = verySilent, SuppressMessageBoxes = suppress && silent,
             NoRestart = noRestart, RestartExitCode = restartCode, NoCancel = noCancel, NoStartupPrompt = noPrompt,
             Dir = dir, Group = group, NoIcons = noIcons, Tasks = tasks, MergeTasks = mergeTasks,

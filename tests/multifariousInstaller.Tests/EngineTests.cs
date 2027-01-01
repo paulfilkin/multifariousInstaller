@@ -148,7 +148,7 @@ public class EngineTests
 
         // A picture of the language dialog, of each page, and of a /SILENT installation's window, each as wide as
         // the wizard at that scale and its frame.
-        string[] pictures = ["00-language", "01-welcome", "02-selectdir", "03-selectprogramgroup", "04-selecttasks", "05-ready", "06-installing", "07-finished", "08-silent"];
+        string[] pictures = ["00-language", "01-welcome", "02-selectdir", "03-selectprogramgroup", "04-selecttasks", "05-ready", "06-preparing", "07-installing", "08-finished", "09-silent"];
         foreach (var picture in pictures)
         {
             var bytes = File.ReadAllBytes(Path.Combine(folder, picture + ".png"));
@@ -176,6 +176,13 @@ public class EngineTests
         Assert.Contains("Tick box      \"Create a desktop shortcut\"  key D  ticked  tab stop", list);
         Assert.Contains("Tick box      \"Start with Windows\"  key W  not ticked  tab stop", list);
         Assert.Contains("Button        \"Install\"  key I  tab stop", list);
+        Assert.Contains("Text          \"Preparing to Install\"", list);
+        Assert.Contains("Read-only box \"The following applications are using files that need to be updated by Setup. "
+            + "It is recommended that you allow Setup to automatically close these applications. "
+            + "After the installation has completed, Setup will attempt to restart the applications.\"  tab stop  holds \"Sample Notes\"", list);
+        Assert.Contains("Choice        \"Automatically close the applications\"  key A  chosen  tab stop", list);
+        Assert.Contains("Choice        \"Do not close the applications\"  key D  not chosen", list);
+        Assert.DoesNotContain("not chosen  tab stop", list);
         Assert.Contains("Progress bar  \"", list);
         Assert.Contains("Tick box      \"Open the notes now\"  ticked  tab stop", list);
         Assert.Contains("Tick box      \"Run charmap.exe\"  ticked  tab stop", list);
@@ -566,6 +573,151 @@ public class EngineTests
             {
                 // Another test's key is still in it.
             }
+        }
+    }
+
+    /// <summary>
+    /// The published engine closes a running program and starts it again (TDD 6.3), through Windows' Restart
+    /// Manager with nothing standing in for it.  The program is the engine itself: a copy of it is one of the files
+    /// a script of the test's own installs, and the test starts it from the installation folder with
+    /// <c>/CHECKRUNNING</c>, which has it stay open, ask Windows to start it again, and write in a file when it
+    /// starts and when it ends (TDD 9.2).  So the only program closed is the test's own, found because it runs from
+    /// a file the second installation replaces.  It is a real installation, as the silent one above is: its
+    /// uninstall entry is in the registry of whoever runs the test, and the test removes it whatever happens.  The
+    /// temporary folder is the test's.
+    /// </summary>
+    [Fact]
+    public void ThePublishedEngine_ClosesARunningProgram_AndStartsItAgain()
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Empty();
+        var id = "multifariousInstaller.Tests." + Guid.NewGuid().ToString("N");
+        var entryPath = UninstallEntry.KeyPath(id);
+        var temporary = test.Path("Temp");
+        var app = test.Path("App");
+        var program = Path.Combine(app, "Notes.exe");
+        var mark = test.Path("running.txt");
+        Directory.CreateDirectory(temporary);
+
+        File.Copy(engine!, test.Path("Notes.exe"));
+        test.Write("Notes.txt", "notes");
+        var script = test.Write("Running.iss", $$"""
+            [Setup]
+            AppId={{id}}
+            AppName=Sample Notes Running
+            AppVersion=1.2.3
+            DefaultDirName={autopf}\{{id}}
+            DefaultGroupName=Sample Notes Running
+            ArchitecturesInstallIn64BitMode=x64compatible
+            PrivilegesRequired=lowest
+            OutputDir=Output
+            OutputBaseFilename=SampleNotesRunning
+
+            [Languages]
+            Name: "en"; MessagesFile: "compiler:Default.isl"
+
+            [Files]
+            Source: "Notes.exe"; DestDir: "{app}"; Flags: ignoreversion
+            Source: "Notes.txt"; DestDir: "{app}"; Flags: ignoreversion
+            """);
+        var result = test.Compile(script, change: request => request with { Engine = engine! });
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        var installer = result.Installer!;
+        const string Quiet = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS";
+
+        // A log's lines without their times.
+        List<string> Lines(string log) =>
+            [.. File.ReadAllLines(test.Path(log)).Select(line => line[(line.IndexOf("   ", StringComparison.Ordinal) + 3)..])];
+
+        // What the program has written once it has this many lines, or what it has after ten seconds.
+        string[] Marks(int count)
+        {
+            string[] lines = [];
+            for (var tries = 0; tries < 100; tries++)
+            {
+                try
+                {
+                    lines = File.ReadAllLines(mark);
+                }
+                catch (IOException)
+                {
+                    // Not there yet, or being written.
+                }
+
+                if (lines.Length >= count) break;
+                Thread.Sleep(100);
+            }
+
+            return lines;
+        }
+
+        try
+        {
+            // A first installation replaces nothing, so it looks for no program.
+            Assert.Equal(0, Run(installer, $"{Quiet} /DIR=\"{app}\" /LOG=\"{test.Path("first.log")}\"", temporary));
+            Assert.Contains("No file that is there already is replaced or deleted, so no running program is looked for", Lines("first.log"));
+
+            // The program, run from the installation folder.  Its line is written once Windows has been asked to
+            // start it again.
+            var start = new ProcessStartInfo(program) { UseShellExecute = false };
+            start.ArgumentList.Add($"/CHECKRUNNING={mark}");
+            start.Environment["TEMP"] = start.Environment["TMP"] = temporary;
+            using var first = Process.Start(start)!;
+            Assert.Equal([$"started {first.Id}"], Marks(1));
+
+            // Over it: the program is found, closed before its file is replaced, and started again.
+            Assert.Equal(0, Run(installer, $"{Quiet} /DIR=\"{app}\" /LOG=\"{test.Path("second.log")}\"", temporary));
+            Assert.True(first.WaitForExit(TimeSpan.FromSeconds(10)), "The program was not closed.");
+
+            var second = Lines("second.log");
+            var found = second.FindIndex(line => line.StartsWith("A running program uses a file that is replaced or deleted: "));
+            Assert.True(found >= 0, "The running program was not found.");
+            var closing = second.IndexOf("Closing the running programs");
+            Assert.True(closing > found);
+            Assert.Equal("Closed", second[closing + 1]);
+            Assert.True(second.IndexOf("Started the closed programs again that had asked Windows for it") > closing);
+            Assert.Equal("Exit code 0", second[^1]);
+
+            var marks = Marks(3);
+            Assert.Equal(3, marks.Length);
+            Assert.Equal($"closed {first.Id}", marks[1]);
+            Assert.StartsWith("started ", marks[2]);
+            var again = marks[2]["started ".Length..];
+            Assert.NotEqual(first.Id.ToString(), again);
+
+            // Over it again with /NORESTARTAPPLICATIONS: the one Windows started is closed, and none is started.
+            Assert.Equal(0, Run(installer, $"{Quiet} /NORESTARTAPPLICATIONS /DIR=\"{app}\" /LOG=\"{test.Path("third.log")}\"", temporary));
+            var third = Lines("third.log");
+            Assert.Contains("Closed", third);
+            Assert.DoesNotContain("Started the closed programs again that had asked Windows for it", third);
+            Assert.Equal($"closed {again}", Marks(4)[^1]);
+            Thread.Sleep(1000);
+            Assert.Equal(4, Marks(4).Length);
+
+            // Nothing runs from the folder, so the uninstaller takes all of it away.
+            Assert.Equal(0, Run(Path.Combine(app, "unins000.exe"), "/VERYSILENT /SUPPRESSMSGBOXES", temporary));
+            Assert.True(Gone(app));
+            using (var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(entryPath)) Assert.Null(entry);
+            foreach (var copy in Directory.GetDirectories(temporary, "mfi-uninstall-*"))
+                Assert.True(Deletable(Path.Combine(copy, "unins000.exe")), "A copy did not end.");
+        }
+        finally
+        {
+            // The program ends when its file has gone, and after two minutes whatever happens.
+            try
+            {
+                File.Delete(mark);
+            }
+            catch (IOException)
+            {
+                // Being written at this moment: the two minutes end the program.
+            }
+
+            if (File.Exists(program)) Deletable(program);
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(entryPath, throwOnMissingSubKey: false);
         }
     }
 

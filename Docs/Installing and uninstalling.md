@@ -25,6 +25,7 @@ An installer made here installs for the person who runs it: into their own Progr
 | Select Start Menu Folder | When the script has shortcuts, unless `DisableProgramGroupPage=yes`.  With `auto`, the default, not over an earlier installation that recorded one |
 | Select Additional Tasks | When the script has tasks |
 | Ready to Install | Always |
+| Preparing to Install | Only when a running program uses a file that will be replaced or deleted ([A program that is running](#a-program-that-is-running)) |
 | Installing | Always |
 | Finished | Always, with a tick box for each program the script offers to start |
 
@@ -53,17 +54,20 @@ Switches start with `/` and are not case-sensitive.
 | `/LANG=name` | The language, by its name in the script's `[Languages]` |
 | `/LOG`, `/LOG="file"` | Writes a log, in the temporary folder or to the file named |
 | `/NOCANCEL` | The installation can't be cancelled once it has begun |
+| `/CLOSEAPPLICATIONS`, `/NOCLOSEAPPLICATIONS` | Close the running programs that use the files to be installed, or leave them running, whatever the script's `CloseApplications` |
+| `/FORCECLOSEAPPLICATIONS`, `/NOFORCECLOSEAPPLICATIONS` | Close a program that doesn't close when asked, or don't, whatever the script has |
+| `/RESTARTAPPLICATIONS`, `/NORESTARTAPPLICATIONS` | Start the closed programs again afterwards, which setup does without either, or start none |
+| `/LOGCLOSEAPPLICATIONS` | The log lists each file looked at for a program using it |
 | `/Name=value` | Any other switch is kept for the script, which reads it with `{param:Name\|default}` |
 | `/HELP`, `/?` | Lists the switches, in English, and ends with exit code 0 |
 
-`/DIR`, `/GROUP`, `/NOICONS`, `/TASKS` and `/MERGETASKS` work with the wizard too: its pages start from them.
+`/DIR`, `/GROUP`, `/NOICONS`, `/TASKS` and `/MERGETASKS` work with the wizard too: its pages start from them.  So do the switches about closing programs.  Of two switches for one thing, the one that turns it on is followed.
 
 Accepted, with nothing for them to change yet:
 
 | Switch | Why |
 |---|---|
 | `/NORESTART`, `/RESTARTEXITCODE=n` | Nothing restarts Windows |
-| `/CLOSEAPPLICATIONS`, `/NOCLOSEAPPLICATIONS`, `/FORCECLOSEAPPLICATIONS`, `/NOFORCECLOSEAPPLICATIONS`, `/RESTARTAPPLICATIONS`, `/NORESTARTAPPLICATIONS`, `/LOGCLOSEAPPLICATIONS` | Closing programs through Windows' Restart Manager is not built yet |
 | `/ALLUSERS`, `/CURRENTUSER` | Installing for all users is not built yet |
 | `/SP-` | There is no opening question to turn off |
 | `/LOADINF`, `/SAVEINF`, `/TYPE`, `/COMPONENTS`, `/PASSWORD`, `/NOSTYLE`, `/REDIRECTIONGUARD`, `/NOREDIRECTIONGUARD` | The scripts have nothing for them to act on |
@@ -90,6 +94,8 @@ Where a wizard would stop and ask:
 | The folder, or the Start menu folder's name, can't be used | The message, then exit code 1 | Exit code 1 |
 | The folder is there already | Nothing: it installs | The same |
 | The drive has less room than the files need | The question.  No ends with exit code 2 | Yes |
+| A running program uses a file that will be replaced | Nothing: it is closed, and started again afterwards | The same |
+| A program could not be closed | Windows' Abort, Retry and Ignore box | Abort: nothing is changed, exit code 5 |
 | A file can't be replaced, or is read-only | Windows' Abort, Retry and Ignore box | Abort: the installation is undone, exit code 5 |
 | A `[Run]` program can't be started | A message, and the installation stands | No message |
 | The installation fails | The error, then exit code 4 | Exit code 4 |
@@ -99,13 +105,31 @@ Where a wizard would stop and ask:
 
 ## A program that is running
 
+Setup has two ways of dealing with one, and a script can use both.
+
+### `AppMutex`
+
 A script can name the mutexes its program holds, in `AppMutex`.  While one of them is there, setup asks the person to close the program: OK looks again, and Cancel ends setup with exit code 1.  Nothing has been changed by then.
 
 A silent installation shows the same box.  With `/SUPPRESSMSGBOXES` it ends at once with exit code 1.
 
 The check comes after the script's `InitializeSetup`, so a script that closes its own program there has closed it by then.
 
-`CloseApplications`, which finds and closes programs through Windows' Restart Manager, is not built yet.  The uninstaller does not check `AppMutex` yet either.
+The uninstaller checks the same mutexes, after its question and before it removes anything.  OK looks again, and Cancel ends it with exit code 1 and nothing removed.  `/SILENT` and `/VERYSILENT` show the same box, and with `/SUPPRESSMSGBOXES` the uninstaller ends at once with exit code 1.
+
+### `CloseApplications`
+
+Setup finds the running programs that use a file it is about to replace or delete, closes them, and starts them again afterwards.  It does this unless the script has `CloseApplications=no`, through Windows' Restart Manager.
+
+- **The files looked at** are the programs, libraries and help files (`.exe`, `.dll`, `.chm`) that are there already and that the installation replaces or deletes.  A first installation has none.
+- **The wizard** stops at a Preparing to Install page when it finds a program, after Install on Ready to Install.  The page lists the programs and has two choices: "Automatically close the applications", which is chosen, and "Do not close the applications".
+- **A silent installation** closes them without a question.
+- **Closing** asks each program to close, as Windows does when it shuts down.  With `CloseApplications=force`, or `/FORCECLOSEAPPLICATIONS`, a program that refuses or doesn't answer is ended, which can take half a minute.
+- **A program that could not be closed** is asked about with Abort, Retry and Ignore: Retry closes again, Ignore goes on with it running, and Abort ends setup with exit code 5 and nothing changed.  With `/SUPPRESSMSGBOXES` a silent installation takes Abort.
+- **Starting again** happens after the script's `[Run]` programs, and after an installation that is cancelled or fails.  Windows starts only the programs that asked it to (`RegisterApplicationRestart`).  A program that didn't stays closed, and a script starts its own from `[Run]`.
+- **The switches** change what the script has: `/NOCLOSEAPPLICATIONS` leaves every program running, `/CLOSEAPPLICATIONS` closes them where the script has `no`, and `/NORESTARTAPPLICATIONS` starts none again.
+
+A program left running goes on running the version it started from until it is closed.  Setup replaces its files where Windows allows, and asks about any it can't replace, as above.
 
 ## Exit codes
 
@@ -116,7 +140,7 @@ The check comes after the script's `InitializeSetup`, so a script that closes it
 | 2 | Cancelled in the language dialog, or in the wizard before installing began; No to the question about room on the drive in a silent installation |
 | 3 | The script's code failed as installing began.  Nothing was installed |
 | 4 | A failure while installing.  What was installed is undone |
-| 5 | Cancelled while installing, or Abort chosen for a file that could not be replaced.  What was installed is undone |
+| 5 | Cancelled while installing, or Abort chosen for a file that could not be replaced or a program that could not be closed.  What was installed is undone |
 
 One case differs from an installer Inno Setup 6.5.4 made: a folder that can't be used, given with `/DIR` over an earlier installation, ends with 1 here and with 3 there.
 
@@ -146,7 +170,7 @@ The uninstaller is `unins000.exe` in the installation folder, and Windows' list 
 | none | The question, the window, the closing message |
 | `/SILENT` | No question and no closing message.  The window is shown |
 | `/VERYSILENT` | No question, no window and no closing message |
-| `/SUPPRESSMSGBOXES` | With one of the two above, the message for a missing or damaged record is not shown either |
+| `/SUPPRESSMSGBOXES` | With one of the two above, the message for a missing or damaged record is not shown either, and a program that is running ends the uninstaller without a question |
 | `/LOG`, `/LOG="file"` | Writes a log, named `Uninstall Log` and the day |
 | `/NORESTART` | Accepted.  Nothing restarts Windows |
 | `/HELP`, `/?` | Lists these switches, in English, and ends with exit code 0.  Nothing is removed.  With one of the silent switches and `/SUPPRESSMSGBOXES` nothing is shown |
@@ -156,7 +180,7 @@ An uninstaller Inno Setup made has no `/HELP`: it passes the switch over and uni
 | Code | Meaning |
 |---|---|
 | 0 | Uninstalled.  A file that could not be deleted doesn't change it.  Also what `/HELP` ends with, nothing removed |
-| 1 | Nothing was removed: the installation's record is missing or damaged, the log can't be made, the script's `InitializeUninstall` gave False, or the script's code failed before anything was removed |
+| 1 | Nothing was removed: the installation's record is missing or damaged, the log can't be made, the script's `InitializeUninstall` gave False, the script's code failed before anything was removed, or the program is running and was not closed (`AppMutex`) |
 | 2 | The person answered No to the question.  An uninstaller Inno Setup 6.5.4 made gives 1 for this |
 
 - **What it removes** is what the installation's record lists: the files and shortcuts that were installed, the registry keys and values the script marked with an `uninsdelete` flag, the script's `[UninstallDelete]` entries, and the folders, each only when it is empty.  A registry entry with no such flag is installed and stays.
@@ -181,6 +205,5 @@ Going back is possible and leaves more behind.  An installer Inno Setup made, ru
 ## Not built yet
 
 - Installing for all users, with elevation, `PrivilegesRequiredOverridesAllowed`, `/ALLUSERS` and `/CURRENTUSER`.
-- `CloseApplications` and its switches, and the uninstaller's check of `AppMutex`.
 - Restarting Windows at the end of an installation, with `/NORESTART` and `/RESTARTEXITCODE`.
 - Checking `MinVersion` and `ArchitecturesAllowed` when setup starts.

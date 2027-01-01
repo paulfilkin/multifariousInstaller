@@ -2,6 +2,23 @@
 
 ## 0.1.0 - unreleased
 
+- `CloseApplications`: setup finds the running programs that use a file it is about to replace or delete, closes
+  them through Windows' Restart Manager, and starts them again afterwards where they asked Windows for that.  The
+  wizard stops at a Preparing to Install page that lists them, with a choice to close them or not; a silent
+  installation closes them without a question.  `/CLOSEAPPLICATIONS`, `/NOCLOSEAPPLICATIONS`,
+  `/FORCECLOSEAPPLICATIONS`, `/NOFORCECLOSEAPPLICATIONS`, `/RESTARTAPPLICATIONS`, `/NORESTARTAPPLICATIONS` and
+  `/LOGCLOSEAPPLICATIONS` are acted on, and `/HELP` lists them.  A program that could not be closed is asked about,
+  and with no message boxes ends setup with exit code 5 and nothing changed.  Before, the directive and the switches
+  were read and nothing was closed.
+- The uninstaller checks `AppMutex`: while the program is running it asks for it to be closed, and Cancel, or a
+  silent uninstallation with `/SUPPRESSMSGBOXES`, ends with exit code 1 and nothing removed.  An installation made
+  before this has no mutex in its record, and its uninstaller checks none until the application is installed again.
+- Tab and Shift+Tab leave the list on the wizard's Ready to Install page.  Before, the keyboard stayed in the list
+  once it was there.
+- `/CHECKRUNNING="file"` has the setup engine stay open as a program with no window shown, for the test that setup
+  closes a running program and starts it again.  It installs nothing.
+- `/CHECKPAGES` saves a picture of the Preparing to Install page too, so the pictures after it are numbered one
+  higher: `06-preparing.png`, `07-installing.png`, `08-finished.png` and `09-silent.png`.
 - The application opens with its top bar, menu and status bar, in light, dark and high-contrast themes, with zoom.
 - The application edits a script.  Sections, directive and parameter names, constants, comments and preprocessor
   lines are coloured, and in `[Code]` Pascal's own words, strings, numbers and comments, with line numbers beside the

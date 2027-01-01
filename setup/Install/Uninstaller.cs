@@ -49,7 +49,7 @@ public static class Uninstaller
     public static readonly IReadOnlyList<string> Messages =
     [
         "UninstallAppFullTitle", "ConfirmUninstall", "WizardUninstalling", "UninstallStatusLabel", "StatusUninstalling",
-        "UninstalledAll", "UninstalledMost",
+        "UninstalledAll", "UninstalledMost", "UninstallAppRunningError",
     ];
 
     /// <summary>A language as a record keeps it: its name, its options, and the uninstaller's messages alone.</summary>

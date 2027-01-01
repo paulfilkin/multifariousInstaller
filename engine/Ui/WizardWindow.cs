@@ -10,6 +10,8 @@ namespace MultifariousInstaller.Engine.Ui;
 /// The wizard (TDD 5.1): one window with a header, the page's controls and the buttons under them.  What each page
 /// shows and checks is the setup library's (<c>setup\Wizard\</c>); this is the window.  A page's controls are made
 /// when it is shown and taken away when it is left, and what was chosen is kept in a <see cref="WizardChoices"/>.
+/// Between Ready to Install and Installing it looks for running programs that use the installation's files, and
+/// stops at Preparing to Install to ask about the ones it finds (TDD 6.3).
 /// The installation runs on a thread of its own and tells the window what it is doing with messages.  Made with the
 /// Installing page alone, it is the progress window of a <c>/SILENT</c> installation (TDD 6.2).
 /// </summary>
@@ -19,7 +21,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     private const int ClientWidth = 600, ClientHeight = 450, HeaderHeight = 68, FooterHeight = 56, Margin = 24;
     private const int ButtonWidth = 88, ButtonHeight = 28, IconSize = 32;
 
-    private const int IdBack = 100, IdNext = 101, IdBrowse = 102, IdBox = 103, IdNoIcons = 104, IdTask = 1000, IdRun = 2000;
+    private const int IdBack = 100, IdNext = 101, IdBrowse = 102, IdBox = 103, IdNoIcons = 104, IdClose = 105, IdLeave = 106, IdTask = 1000, IdRun = 2000;
 
     /// <summary>The installation has something new to show, asks about a file, has something to report, has ended.</summary>
     private const uint ProgressMessage = Win32.WmApp + 1, AskMessage = Win32.WmApp + 2, NoticeMessage = Win32.WmApp + 3, DoneMessage = Win32.WmApp + 4;
@@ -58,7 +60,15 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     private readonly List<nint> controls = [];
     private readonly List<(string Task, nint Box)> taskBoxes = [];
     private readonly List<nint> runBoxes = [];
-    private nint box, browse, noIcons, status, file, progress;
+    private nint box, browse, noIcons, status, file, progress, closeChoice;
+
+    // Preparing to Install (TDD 6.3): what finds the running programs, what the script and the command line have
+    // setup do about them, the ones found, the names the page lists, and what is chosen on it.
+    private readonly IProgramCloser? programs;
+    private readonly ClosingChoice closing;
+    private ProgramsToClose? found;
+    private IReadOnlyList<string> running = [];
+    private bool restarts = true, closeThem = true;
 
     // The installation.
     private readonly object gate = new();
@@ -80,9 +90,11 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     /// <param name="scale">A scale in per cent to draw at whatever the monitor's, for the check pictures.</param>
     /// <param name="code">The script's <c>[Code]</c> (TDD 4.6): told of each page as it is shown, given the
     /// wizard's choices, and passed to the installation.  Left out, no code is run.</param>
+    /// <param name="programs">What finds the running programs that use the installation's files, closes them and
+    /// starts them again (TDD 6.3).  Left out, none is looked for.</param>
     public WizardWindow(InstallerPackage package, IInstallPlaces places, Language language, PreviousInstallation? previous,
         SetupCommandLine line, string setupProgram, SetupLog? log = null, IReadOnlyList<WizardPage>? pages = null, int? scale = null,
-        SetupCode? code = null)
+        SetupCode? code = null, IProgramCloser? programs = null)
     {
         this.package = package;
         this.places = places;
@@ -97,7 +109,12 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         texts = new WizardTexts(script, language, constants);
         choices = new WizardChoices(script, constants, previous, line);
         choices.GiveTo(code, places, language, line.Parameters);
-        this.pages = pages ?? WizardPages.For(script, previous);
+        this.programs = programs;
+        closing = RunningPrograms.Choice(script.Directive("CloseApplications"), line.CloseApplications, line.ForceCloseApplications, line.RestartApplications);
+
+        // Preparing to Install has its place before Installing, and is stopped at only when a program is found.
+        this.pages = pages ?? [.. WizardPages.For(script, previous).SelectMany<WizardPage, WizardPage>(page =>
+            page == WizardPage.Installing ? [WizardPage.Preparing, page] : [page])];
         alone = this.pages.Count == 1 && this.pages[0] == WizardPage.Installing;
         fixedScale = scale is not null;
 
@@ -155,11 +172,18 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     }
 
     /// <summary>
-    /// Shows a page as a person would meet it, for its picture (TDD 9.2): Installing part-way, and Finished with
-    /// the script's <c>postinstall</c> entries.  Nothing is installed.
+    /// Shows a page as a person would meet it, for its picture (TDD 9.2): Preparing to Install with the application
+    /// itself as the program found, Installing part-way, and Finished with the script's <c>postinstall</c>
+    /// entries.  Nothing is looked for, closed or installed.
     /// </summary>
     public void Preview(WizardPage page)
     {
+        if (page == WizardPage.Preparing)
+        {
+            running = [texts.AppName];
+            restarts = closing.Restart;
+        }
+
         if (page == WizardPage.Installing)
         {
             statusText = language.Message("StatusExtractFiles");
@@ -243,7 +267,10 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         cancel = Button(language.Message("ButtonCancel"), Win32.IdCancel, x, top, cancelWidth);
         x -= look.Px(10) + nextWidth;
         next = Button(language.Message("ButtonNext"), IdNext, x, top, nextWidth);
-        back = Button(language.Message("ButtonBack"), IdBack, x - backWidth, top, backWidth);
+
+        // Back is the first control after a page's own, and begins a group, so a page's group of choices ends
+        // before it and the arrow keys stay among the choices.
+        back = Button(language.Message("ButtonBack"), IdBack, x - backWidth, top, backWidth, Win32.WsGroup);
 
         Win32.SendMessage(Window, Win32.WmSetIcon, 1, Windows.Icon(look.Px(32)));
         Win32.SendMessage(Window, Win32.WmSetIcon, 0, Windows.Icon(look.Px(16)));
@@ -253,8 +280,8 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     private int ButtonRoom(string message) =>
         Math.Max(look.Px(ButtonWidth), look.Measure(language.Message(message), 10000, look.Text, keys: true).Width + look.Px(28));
 
-    private nint Button(string text, int id, int x, int y, int width) =>
-        Windows.Control("BUTTON", text, Win32.WsTabStop | Win32.BsPushButton, 0, x, y, width, look.Px(ButtonHeight), Window, id, look.Text);
+    private nint Button(string text, int id, int x, int y, int width, uint more = 0) =>
+        Windows.Control("BUTTON", text, Win32.WsTabStop | Win32.BsPushButton | more, 0, x, y, width, look.Px(ButtonHeight), Window, id, look.Text);
 
     /// <summary>Takes everything out of the window and puts it back for another scale or other colours.</summary>
     private void Rebuild()
@@ -287,7 +314,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
         controls.Clear();
         taskBoxes.Clear();
         runBoxes.Clear();
-        box = browse = noIcons = status = file = progress = 0;
+        box = browse = noIcons = status = file = progress = closeChoice = 0;
 
         var left = look.Px(Margin);
         var top = look.Px(HeaderHeight + 18);
@@ -338,6 +365,29 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
                         Win32.WsExClientEdge, left, under, width, bottom - under);
                 }
 
+                break;
+
+            case WizardPage.Preparing:
+                Header(texts.Message("WizardPreparing"), texts.Message("PreparingDesc"));
+
+                // The two choices keep the foot of the page, and the list has what is between.
+                var choiceHeight = look.Px(22);
+                var listTop = Label(texts.Message(restarts ? "ApplicationsFound2" : "ApplicationsFound"), left, top, width) + look.Px(10);
+                var listBottom = bottom - 2 * choiceHeight - look.Px(10);
+                var names = string.Join("\r\n", running);
+                var listScrolls = look.Measure(names, width - look.Px(16), look.Text).Height > listBottom - listTop - look.Px(8);
+                Add("EDIT", names, Win32.WsTabStop | Win32.EsMultiline | Win32.EsReadOnly | Win32.EsAutoVScroll | (listScrolls ? Win32.WsVScroll : 0),
+                    Win32.WsExClientEdge, left, listTop, width, listBottom - listTop);
+
+                // One group of two: the arrow keys move between them, and Tab stops at the one chosen.
+                closeChoice = Add("BUTTON", language.Message("CloseApplications"),
+                    Win32.WsGroup | Win32.BsAutoRadioButton | (closeThem ? Win32.WsTabStop : 0), 0,
+                    left, listBottom + look.Px(10), width, choiceHeight, IdClose);
+                var leaveChoice = Add("BUTTON", language.Message("DontCloseApplications"),
+                    Win32.BsAutoRadioButton | (closeThem ? 0 : Win32.WsTabStop), 0,
+                    left, listBottom + look.Px(10) + choiceHeight, width, choiceHeight, IdLeave);
+                focus = closeThem ? closeChoice : leaveChoice;
+                Windows.Tick(focus, true);
                 break;
 
             case WizardPage.Installing:
@@ -510,6 +560,10 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
                 foreach (var (task, tick) in taskBoxes) choices.Tick(task, Windows.IsTicked(tick));
                 break;
 
+            case WizardPage.Preparing when closeChoice != 0:
+                closeThem = Windows.IsTicked(closeChoice);
+                break;
+
             case WizardPage.Finished:
                 for (var i = 0; i < runBoxes.Count; i++) runTicks[i] = Windows.IsTicked(runBoxes[i]);
                 break;
@@ -528,6 +582,10 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
                 return;
 
             case WizardPage.Ready:
+                Prepare();
+                return;
+
+            case WizardPage.Preparing:
                 Install();
                 return;
 
@@ -598,18 +656,45 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
 
     // Installing
 
+    /// <summary>
+    /// Preparing to Install (TDD 6.3): the running programs that use the files the installation replaces or deletes
+    /// are looked for.  With one found the wizard stops at the page, which lists them and asks whether to close
+    /// them.  With none it goes straight on, and the code is told of the page all the same, and then of Installing,
+    /// as an installer Inno Setup made tells it (checked 31 December 2026).
+    /// </summary>
+    private void Prepare()
+    {
+        found = RunningPrograms.Look(Asked(), closing, programs, line.LogCloseApplications, log.Line);
+        var at = pages.ToList().IndexOf(WizardPage.Preparing);
+        if (found is null || at < 0)
+        {
+            code?.PageChanged(CodePages.Preparing);
+            Install();
+            return;
+        }
+
+        running = found.Names;
+        restarts = found.Restart;
+        closeThem = true;
+        index = at;
+        Show(Page);
+        Changed();
+    }
+
     private void Install()
     {
-        // The code is told of Preparing to Install, which has nothing to show here, and then of Installing, as an
-        // installer Inno Setup made tells it (checked 31 December 2026).
-        code?.PageChanged(CodePages.Preparing);
         index = pages.ToList().IndexOf(WizardPage.Installing);
         Show(Page);
         Changed();
 
-        var request = choices.Request(package, places, language, setupProgram, line.Parameters) with { Log = log.Line, Code = code };
+        if (found is not null) log.Line(closeThem ? "Chosen: close the programs" : "Chosen: do not close the programs");
+        var request = Asked() with { Close = closeThem ? found : null };
         Start((events, cancellation) => Installer.Run(request, events, cancellation));
     }
+
+    /// <summary>The installation the wizard's choices ask for.</summary>
+    private InstallRequest Asked() =>
+        choices.Request(package, places, language, setupProgram, line.Parameters) with { Log = log.Line, Code = code };
 
     /// <summary>Runs an installation on a thread of its own, which tells the window when it has ended.</summary>
     private void Start(Func<IInstallEvents, CancellationToken, InstallResult> installation)
@@ -696,7 +781,8 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
 
     /// <summary>
     /// A file that can't be written: Windows' own three buttons, as Inno Setup had them for years.  Retry tries
-    /// again (and takes the read-only mark off a file that has it), Ignore leaves the file out, Abort cancels.
+    /// again (and takes the read-only mark off a file that has it), Ignore leaves the file out, Abort cancels.  A
+    /// running program that can't be closed is asked about with the same three.
     /// </summary>
     private FileAnswer AskAboutFile() =>
         problem is null ? FileAnswer.Cancel : SilentUi.AboutFile(Window, problem, texts.WindowTitle, language);
@@ -853,6 +939,13 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
             // What a dialog answers when asked which button Enter presses.
             case Win32.DmGetDefaultId:
                 return defaultId != 0 ? (Win32.DcHasDefaultId << 16) | defaultId : 0;
+
+            // A box of several lines moves the keyboard on at Tab by asking its dialog to, and this window is not
+            // one: unanswered, Tab and Shift+Tab stay in the box.  It gives the control to go to, or which way.
+            case Win32.WmNextDialogControl:
+                var to = Windows.LowWord(lParam) != 0 ? wParam : Win32.GetNextDlgTabItem(window, Win32.GetFocus(), wParam != 0);
+                if (to != 0) Win32.SetFocus(to);
+                return 0;
 
             // The keyboard goes back to the control that had it when the window was last in front.
             case Win32.WmActivate when Windows.LowWord(wParam) == 0:

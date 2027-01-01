@@ -48,6 +48,10 @@ public sealed record InstallRequest(InstallerPackage Package, IInstallPlaces Pla
     /// <summary>The script's <c>[Code]</c>, for the events while installing and the <c>Check</c> functions
     /// (TDD 4.6).  Null for a script that has neither.</summary>
     public SetupCode? Code { get; init; }
+
+    /// <summary>The running programs to close before anything is written, and to start again once the
+    /// installation has ended (TDD 6.3).  Null to close none.</summary>
+    public ProgramsToClose? Close { get; init; }
 }
 
 /// <summary>How starting a <c>[Run]</c> program went.</summary>
@@ -70,10 +74,14 @@ public enum FileProblemKind
 
     /// <summary>The file that is there is marked read-only.</summary>
     ReadOnly,
+
+    /// <summary>No file: a running program that uses the installation's files could not be closed (TDD 6.3).  Trying
+    /// again closes the programs again, and leaving it goes on with them running.</summary>
+    NotClosed,
 }
 
 /// <summary>A file the installation could not write.</summary>
-/// <param name="Path">The file's full path.</param>
+/// <param name="Path">The file's full path; empty for <see cref="FileProblemKind.NotClosed"/>.</param>
 /// <param name="Message">What went wrong, in setup's language, with Windows' own words after it.</param>
 public sealed record FileProblem(FileProblemKind Kind, string Path, string Message);
 
@@ -104,7 +112,8 @@ public interface IInstallEvents
 
     void Progress(InstallProgress progress);
 
-    /// <summary>A file could not be written.  The answer decides what happens next.</summary>
+    /// <summary>A file could not be written, or a running program could not be closed.  The answer decides what
+    /// happens next.</summary>
     FileAnswer Ask(FileProblem problem);
 
     /// <summary>Something went wrong that doesn't stop the installation: a <c>[Run]</c> program that could not be

@@ -77,7 +77,7 @@ internal static unsafe partial class Win32
 
     // Control styles: static, button, edit, combo box, progress bar
     public const uint SsNoPrefix = 0x0080, SsIcon = 0x0003, SsEtchedHorz = 0x0010, SsPathEllipsis = 0x8000, SsRealSizeControl = 0x0040;
-    public const uint BsPushButton = 0x0000, BsDefPushButton = 0x0001, BsAutoCheckBox = 0x0003, BsMultiline = 0x2000, BsTop = 0x0400, BsNotify = 0x4000;
+    public const uint BsPushButton = 0x0000, BsDefPushButton = 0x0001, BsAutoCheckBox = 0x0003, BsAutoRadioButton = 0x0009, BsMultiline = 0x2000, BsTop = 0x0400, BsNotify = 0x4000;
     public const uint EsAutoHScroll = 0x0080, EsMultiline = 0x0004, EsReadOnly = 0x0800, EsAutoVScroll = 0x0040;
     public const uint CbsDropDownList = 0x0003, CbsHasStrings = 0x0200;
     public const uint PbsSmooth = 0x01;
@@ -86,7 +86,8 @@ internal static unsafe partial class Win32
     public const uint WmDestroy = 0x0002, WmSetFocus = 0x0007, WmClose = 0x0010, WmEraseBackground = 0x0014, WmActivate = 0x0006;
     public const uint WmSetFont = 0x0030, WmCommand = 0x0111, WmVScroll = 0x0115, WmMouseWheel = 0x020A, WmSetIcon = 0x0080;
     public const uint WmControlColourStatic = 0x0138, WmControlColourButton = 0x0135, WmDpiChanged = 0x02E0, WmSettingChange = 0x001A;
-    public const uint WmApp = 0x8000, DmGetDefaultId = 0x0400, DmSetDefaultId = 0x0401;
+    public const uint WmApp = 0x8000, DmGetDefaultId = 0x0400, DmSetDefaultId = 0x0401, WmNextDialogControl = 0x0028;
+    public const uint WmQueryEndSession = 0x0011, WmEndSession = 0x0016, WmTimer = 0x0113;
     public const uint BmGetCheck = 0x00F0, BmSetCheck = 0x00F1, BmSetStyle = 0x00F4;
     public const uint CbAddString = 0x0143, CbGetCurSel = 0x0147, CbSetCurSel = 0x014E;
     public const uint PbmSetRange32 = 0x0406, PbmSetPos = 0x0402;
@@ -187,6 +188,14 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll")]
     public static partial void PostQuitMessage(int exitCode);
 
+    [LibraryImport("user32.dll")]
+    public static partial nuint SetTimer(nint window, nuint id, uint milliseconds, nint procedure);
+
+    /// <summary>Asks Windows to start the program again, with this command line, after the Restart Manager has
+    /// closed it.  0 when Windows took it.</summary>
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int RegisterApplicationRestart(string commandLine, uint flags);
+
     [LibraryImport("user32.dll", EntryPoint = "GetMessageW")]
     public static partial int GetMessage(Message* message, nint window, uint first, uint last);
 
@@ -204,6 +213,9 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll", EntryPoint = "IsDialogMessageW")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool IsDialogMessage(nint dialog, Message* message);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetNextDlgTabItem(nint dialog, nint control, [MarshalAs(UnmanagedType.Bool)] bool previous);
 
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
     [return: MarshalAs(UnmanagedType.Bool)]

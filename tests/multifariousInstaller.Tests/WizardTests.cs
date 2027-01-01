@@ -74,7 +74,9 @@ public class WizardTests
     [Fact]
     public void TheSample_ShowsEveryPage()
     {
-        Assert.Equal(WizardPages.All, WizardPages.For(Sample(), previous: null));
+        // All but Preparing to Install, which no script calls for: the wizard stops at it when a program is found.
+        Assert.Equal(WizardPages.All.Where(page => page != WizardPage.Preparing), WizardPages.For(Sample(), previous: null));
+        Assert.Equal(WizardPage.Preparing, WizardPages.All[WizardPages.All.ToList().IndexOf(WizardPage.Installing) - 1]);
     }
 
     [Fact]
@@ -574,11 +576,12 @@ public class WizardTests
     [Fact]
     public void TheCommandLine_HasItsSwitches_WhateverTheirCase()
     {
-        var line = SetupCommandLine.Parse(["/check", "/CheckPages=C:\\Pictures of pages", "/CHECKSCALE=150", "/Lang=nl"]);
+        var line = SetupCommandLine.Parse(["/check", "/CheckPages=C:\\Pictures of pages", "/CHECKSCALE=150", "/Lang=nl", "/CheckRunning=\"C:\\Checks made\\running.txt\""]);
 
         Assert.True(line.Check);
         Assert.Equal(@"C:\Pictures of pages", line.CheckPages);
         Assert.Equal(150, line.CheckScale);
+        Assert.Equal(@"C:\Checks made\running.txt", line.CheckRunning);
         Assert.Equal("nl", line.Language);
     }
 
@@ -590,6 +593,8 @@ public class WizardTests
         Assert.False(line.Check);
         Assert.Null(line.CheckPages);
         Assert.Null(line.CheckScale);
+        Assert.Null(line.CheckRunning);
+        Assert.Null(SetupCommandLine.Parse(["/CHECKRUNNING"]).CheckRunning);
         Assert.Null(line.Language);
         Assert.Empty(line.Parameters);
         Assert.False(line.Silent || line.VerySilent || line.SuppressMessageBoxes);
