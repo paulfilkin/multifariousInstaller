@@ -790,7 +790,7 @@ public partial class MainWindow : Window
         menu.Items.Add(new Separator());
 
         var about = new MenuItem { Header = Strings.Menu_About, Icon = UiKit.Icon("Info", 16) };
-        about.Click += (_, _) => new AboutWindow { Owner = this }.ShowDialog();
+        about.Click += (_, _) => new AboutWindow(this).ShowDialog();
         menu.Items.Add(about);
         menu.Items.Add(new Separator());
 
@@ -812,25 +812,39 @@ public partial class MainWindow : Window
 
     // ---- window placement ----
 
+    /// <summary>The window's place when it was last neither maximised nor minimised, in screen pixels, with the
+    /// scaling it was drawn at: what is saved when it closes.</summary>
+    private SavedPlace? _place;
+
+    /// <summary>
+    /// Opens the window where it was closed (TDD 8.1).  The place is kept in screen pixels and the window is put there
+    /// once it has a handle, since WPF's own units are those of the monitor the handle is made on, which need not be
+    /// the one the window was closed on.  With nothing saved, or a saved place that can't be used, it opens at the
+    /// size the window is given, in the middle of the monitor Windows puts it on, and that too is worked out in
+    /// pixels.
+    /// </summary>
     private void RestorePlacement()
     {
         if (_settings.ReadOnly) return;
-        Width = Math.Max(MinWidth, _settings.WindowWidth);
-        Height = Math.Max(MinHeight, _settings.WindowHeight);
-        if (!double.IsNaN(_settings.WindowLeft) && !double.IsNaN(_settings.WindowTop) && IsOnScreen(_settings.WindowLeft, _settings.WindowTop))
+        var closedAt = _place = _settings.WindowPlace;
+        var (width, height) = (Width, Height);
+        SourceInitialized += (_, _) =>
         {
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            Left = _settings.WindowLeft;
-            Top = _settings.WindowTop;
-        }
+            if (closedAt is not { } saved || !ScreenPlace.Restore(this, new PixelRect(saved.Left, saved.Top, saved.Width, saved.Height), saved.Scale))
+                ScreenPlace.Centre(this, width, height);
+        };
+        // A window maximised when it closed is maximised on the monitor its place is on.
         if (_settings.WindowMaximised) WindowState = WindowState.Maximized;
+        LocationChanged += (_, _) => KeepPlace();
+        SizeChanged += (_, _) => KeepPlace();
     }
 
-    /// <summary>True when the window's top-left corner would land on the visible desktop (a monitor may have gone).</summary>
-    private static bool IsOnScreen(double left, double top) =>
-        left >= SystemParameters.VirtualScreenLeft - 40 && top >= SystemParameters.VirtualScreenTop - 10
-        && left < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 100
-        && top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 60;
+    /// <summary>Notes where the window is, unless it is maximised or minimised: its place then is the screen's.</summary>
+    private void KeepPlace()
+    {
+        if (ScreenPlace.Of(this) is not { } now) return;
+        _place = new SavedPlace(now.Place.Left, now.Place.Top, now.Place.Width, now.Place.Height, now.Scale);
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -856,16 +870,10 @@ public partial class MainWindow : Window
 
         KeepPaneHeight();
 
-        var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
-        // A maximised window Windows has no restored size for gives empty bounds, whose numbers are infinite: the last
-        // real position and size are kept instead.
-        if (!bounds.IsEmpty && double.IsFinite(bounds.Left) && double.IsFinite(bounds.Top) && double.IsFinite(bounds.Width) && double.IsFinite(bounds.Height))
-        {
-            _settings.WindowLeft = bounds.Left;
-            _settings.WindowTop = bounds.Top;
-            _settings.WindowWidth = bounds.Width;
-            _settings.WindowHeight = bounds.Height;
-        }
+        // The place the window had when it was last neither maximised nor minimised: a maximised window's own place
+        // is the screen's.
+        KeepPlace();
+        _settings.WindowPlace = _place;
         _settings.WindowMaximised = WindowState == WindowState.Maximized;
         _settings.Save();
     }

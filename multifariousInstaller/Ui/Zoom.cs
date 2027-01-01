@@ -101,12 +101,26 @@ public static class Zoom
             ? e.Delta > 0 ? In(Current) : Out(Current)
             : null;
 
+    /// <summary>How much of a monitor's working area a dialog may take, each way.</summary>
+    public const double Share = 0.95;
+
+    /// <summary>
+    /// The largest a dialog may be, in the units its size is given in: most of the working area of the monitor it
+    /// opens on, which is its owner's, or the main monitor for a dialog with no owner (TDD 8.3).
+    /// </summary>
+    public static (double Width, double Height) Limit(Window? owner)
+    {
+        var (width, height) = Setup.Edit.WindowPlacing.Limit(ScreenPlace.MonitorOf(owner));
+        return (width * Share, height * Share);
+    }
+
     /// <summary>
     /// Zooms a dialog window: its content takes the shared scale, its size grows with the level at the time it opens
-    /// (never beyond the screen's working area; the content scrolls or wraps when it doesn't fit), and the zoom keys
-    /// and Ctrl with the mouse wheel work in it.  They call <paramref name="change"/> when given (Settings shows the
-    /// level without saving it until OK), otherwise <see cref="Change"/>.  Called at the end of the window's
-    /// constructor, once its content and size are set.
+    /// (never beyond the working area of the monitor it opens on; the content scrolls or wraps when it doesn't fit),
+    /// and the zoom keys and Ctrl with the mouse wheel work in it.  They call <paramref name="change"/> when given
+    /// (Settings shows the level without saving it until OK), otherwise <see cref="Change"/>.  Called at the end of
+    /// the window's constructor, once its content, its size and its owner are set: the owner's monitor is the one the
+    /// window is kept to, and a window given its owner later is kept to the main monitor.
     /// </summary>
     public static void Prepare(Window window, Action<double>? change = null)
     {
@@ -124,12 +138,17 @@ public static class Zoom
             e.Handled = true;
         };
         if (window.Content is FrameworkElement content) content.LayoutTransform = Transform;
-        if (Math.Abs(z - Normal) < 0.001) return;
-        var area = SystemParameters.WorkArea;
+        var owner = window.Owner;
+        var (maxWidth, maxHeight) = Limit(owner);
         double Scale(double v, double max) => double.IsNaN(v) || v <= 0 ? v : Math.Min(v * z, max);
-        window.Width = Scale(window.Width, area.Width * 0.95);
-        window.Height = Scale(window.Height, area.Height * 0.95);
-        window.MinWidth = Scale(window.MinWidth, area.Width * 0.95);
-        window.MinHeight = Scale(window.MinHeight, area.Height * 0.95);
+        window.Width = Scale(window.Width, maxWidth);
+        window.Height = Scale(window.Height, maxHeight);
+        window.MinWidth = Scale(window.MinWidth, maxWidth);
+        window.MinHeight = Scale(window.MinHeight, maxHeight);
+        // A window that takes its size from its content is held to the same limit.
+        window.MaxWidth = Math.Min(window.MaxWidth, maxWidth);
+        window.MaxHeight = Math.Min(window.MaxHeight, maxHeight);
+        // Once it has its size and its place, all of it is brought onto that monitor.
+        window.Loaded += (_, _) => ScreenPlace.KeepInside(window, ScreenPlace.MonitorOf(owner));
     }
 }

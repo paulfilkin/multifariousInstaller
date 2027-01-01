@@ -5,6 +5,12 @@ using MultifariousInstaller.Core;
 namespace MultifariousInstaller.Ui;
 
 /// <summary>
+/// A window's place in screen pixels, the one measure every monitor shares, with the scaling of the monitor it was
+/// on (1.5 for 150 %): on a monitor whose scaling has changed since, the window keeps its size in scaled units.
+/// </summary>
+public sealed record SavedPlace(int Left, int Top, int Width, int Height, double Scale);
+
+/// <summary>
 /// Preferences, kept in %AppData%\multifariousInstaller\settings.json, or in the file named with <c>--settings</c>
 /// (TDD 9.2).
 /// </summary>
@@ -21,11 +27,12 @@ public sealed class AppSettings
     /// <summary>The interface language's code (de, ja, ar…), or null to match Windows' display language.</summary>
     public string? Language { get; set; }
 
-    /// <summary>The main window's last position and size, in device-independent units; NaN until first saved.</summary>
-    public double WindowLeft { get; set; } = double.NaN;
-    public double WindowTop { get; set; } = double.NaN;
-    public double WindowWidth { get; set; } = 1280;
-    public double WindowHeight { get; set; } = 820;
+    /// <summary>
+    /// The main window's last place when it was neither maximised nor minimised (TDD 8.1); null until first saved.
+    /// A file written before this kept the place in WPF's units, under other names: those are read past, and the
+    /// window opens where a first run puts it.
+    /// </summary>
+    public SavedPlace? WindowPlace { get; set; }
     public bool WindowMaximised { get; set; }
 
     /// <summary>The height of the compiler's output below the editor, before zoom (TDD 8.5).</summary>
