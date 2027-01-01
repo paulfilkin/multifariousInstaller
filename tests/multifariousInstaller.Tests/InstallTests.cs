@@ -351,6 +351,7 @@ public class InstallTests
                 new(RecordKind.RegistryKeyIfEmpty, @"Software\Sample", RegistryRoot.Hkcu),
                 new(RecordKind.DeleteFolderIfEmpty, @"C:\Sample Notes\Données"),
             ],
+            Mutexes = ["SampleNotesRunning", @"Global\SampleNotesRunning"],
         };
 
         record.Write(path);
@@ -359,6 +360,7 @@ public class InstallTests
         Assert.Equal((record.AppId, record.AppName, record.AppFolder, record.AllUsers, record.ChangesAssociations),
             (read.AppId, read.AppName, read.AppFolder, read.AllUsers, read.ChangesAssociations));
         Assert.Equal(record.Items, read.Items);
+        Assert.Equal(record.Mutexes, read.Mutexes);
 
         // The language, with the uninstaller's texts.
         Assert.Equal(record.Language.Name, read.Language.Name);
@@ -392,8 +394,8 @@ public class InstallTests
 
         // The layout's number comes after the mark, and the SHA-256 of everything before it is at the end.
         var bytes = File.ReadAllBytes(path);
-        Assert.Equal(3, BitConverter.ToInt32(bytes, 8));
-        foreach (var layout in new[] { 1, 2, 4 })
+        Assert.Equal(4, BitConverter.ToInt32(bytes, 8));
+        foreach (var layout in new[] { 1, 2, 3, 5 })
         {
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), layout);
             System.Security.Cryptography.SHA256.HashData(bytes.AsSpan(0, bytes.Length - 32)).CopyTo(bytes.AsSpan(bytes.Length - 32));

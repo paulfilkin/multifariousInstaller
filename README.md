@@ -40,7 +40,7 @@ It is written from Inno Setup's public documentation and from how its installers
 - **Speaks 29 languages.**  English and Inno Setup's 28 official translations, right-to-left ones included.  A script can add a message file of its own.
 - **Compiles three ways.**  In the application, from a terminal with `mic.exe`, or from .NET code through the library.
 
-Not built yet: installing for all users, which needs administrator rights, and closing a running program through Windows' Restart Manager.  [Status](#status) has the details.
+Not built yet: installing for all users, which needs administrator rights.  [Status](#status) has the details.
 
 ## What a script can use
 
@@ -162,7 +162,6 @@ multifariousInstaller is at version 0.1.0 and has no release yet.  It is built f
 Not built yet:
 
 - **Installing for all users.**  A script must have `PrivilegesRequired=lowest`.  Setup refuses to install from any other, with exit code 1.  `PrivilegesRequiredOverridesAllowed`, `/ALLUSERS` and `/CURRENTUSER` are read and change nothing.
-- **`CloseApplications`.**  The directive and its switches are read, and nothing is closed.  `AppMutex` is built for setup, which asks the person to close the program, and not yet for the uninstaller.
 - **Checking `MinVersion` and `ArchitecturesAllowed`** when setup starts.  Both are read.
 - **Restarting Windows** at the end of an installation.
 - **A settings window** in the application, and interface languages other than English.

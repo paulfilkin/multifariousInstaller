@@ -138,25 +138,39 @@ public static class SetupStart
     /// <param name="exists">Whether a mutex is there, for a test; left out, Windows is asked.</param>
     /// <returns>True when no copy is running and setup can go on.</returns>
     public static bool NoCopyRuns(ScriptModel script, WizardTexts texts, Func<string, string, bool>? ask, SetupLog log,
-        Func<string, bool>? exists = null)
+        Func<string, bool>? exists = null) =>
+        NoCopyRuns(Mutexes(script), texts.Message("SetupAppRunningError", texts.AppName), texts.Message("SetupAppTitle"), "setup", ask, log, exists);
+
+    /// <summary>
+    /// The same look for the uninstaller (TDD 5.3), from the mutexes, the text and the title its record has.  It
+    /// ends with exit code 1 and has removed nothing, as an uninstaller Inno Setup made does (checked 1 January
+    /// 2027).
+    /// </summary>
+    /// <param name="mutexes">The mutexes to look for.</param>
+    /// <param name="text">What is asked, in the installation's language.</param>
+    /// <param name="who">What ends or looks again, for the log: "setup" or "the uninstaller".</param>
+    /// <param name="ask">Shows the text with OK and Cancel, and gives true for OK; null when nothing may be asked.</param>
+    /// <param name="exists">Whether a mutex is there, for a test; left out, Windows is asked.</param>
+    /// <returns>True when no copy is running.</returns>
+    public static bool NoCopyRuns(IReadOnlyList<string> mutexes, string text, string title, string who, Func<string, string, bool>? ask,
+        SetupLog log, Func<string, bool>? exists = null)
     {
-        var mutexes = Mutexes(script);
         while (mutexes.FirstOrDefault(exists ?? MutexExists) is { } found)
         {
             log.Line($"The application is running: its mutex {found} is there (AppMutex)");
             if (ask is null)
             {
-                log.Line("Nothing is asked, so setup ends");
+                log.Line($"Nothing is asked, so {who} ends");
                 return false;
             }
 
-            if (!ask(texts.Message("SetupAppRunningError", texts.AppName), texts.Message("SetupAppTitle")))
+            if (!ask(text, title))
             {
                 log.Line("Answered: Cancel");
                 return false;
             }
 
-            log.Line("Answered: OK, so setup looks again");
+            log.Line($"Answered: OK, so {who} looks again");
         }
 
         return true;

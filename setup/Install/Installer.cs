@@ -6,6 +6,7 @@ using System.Security;
 using Microsoft.Win32;
 using MultifariousInstaller.Setup.Package;
 using MultifariousInstaller.Setup.Script;
+using MultifariousInstaller.Setup.Wizard;
 
 namespace MultifariousInstaller.Setup.Install;
 
@@ -14,8 +15,9 @@ namespace MultifariousInstaller.Setup.Install;
 /// wizard and a silent installation both call it, and it tells them what it is doing through
 /// <see cref="IInstallEvents"/>.  The order is Inno Setup's, from its help (Installation Order, read 31 December
 /// 2026): <c>[InstallDelete]</c>, the folders, the files, the shortcuts, the registry, the uninstall entry with the
-/// uninstaller and its record, then <c>[Run]</c>.  Until the uninstaller is saved a failure or a cancel undoes
-/// everything; after that nothing is undone.
+/// uninstaller and its record, then <c>[Run]</c>.  Before all of that the running programs that use its files are
+/// closed, where it is given any, and after <c>[Run]</c> they are started again (TDD 6.3).  Until the uninstaller is
+/// saved a failure or a cancel undoes everything; after that nothing is undone.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public static class Installer
@@ -93,6 +95,9 @@ public static class Installer
         /// removed by hand, has them already.</summary>
         private readonly List<string> used = [];
 
+        /// <summary>The running programs have been asked to close, so the ones that did are started again.</summary>
+        private bool closing;
+
         public Installation(InstallRequest request, IInstallEvents events, CancellationToken cancellation)
         {
             this.request = request;
@@ -124,6 +129,7 @@ public static class Installer
 
             try
             {
+                ClosePrograms();
                 DeleteFirst();
                 Folders();
                 Files();
@@ -169,7 +175,56 @@ public static class Installer
 
             var notUndone = undo.Back();
             foreach (var each in notUndone) Log($"Could not put back: {each}");
+            RestartPrograms();
             return new InstallResult(outcome) { Error = error, NotUndone = notUndone };
+        }
+
+        // Running programs
+
+        /// <summary>
+        /// Closes the running programs that use the installation's files (TDD 6.3), before anything is written.
+        /// One that doesn't close is asked about as a file that can't be written is, with the same three answers,
+        /// as an installer Inno Setup made asks (checked 1 January 2027): trying again closes them again, leaving
+        /// it goes on with them running, and stopping ends the installation with nothing changed.
+        /// </summary>
+        private void ClosePrograms()
+        {
+            if (request.Close is not { } close) return;
+
+            events.Status(Text("StatusClosingApplications"));
+            closing = true;
+            while (true)
+            {
+                Log(close.Force ? "Closing the running programs, without waiting for one that doesn't close" : "Closing the running programs");
+                if (close.Closer.Close(close.Force))
+                {
+                    Log("Closed");
+                    return;
+                }
+
+                Log("Not every program could be closed");
+                switch (events.Ask(new FileProblem(FileProblemKind.NotClosed, "", Text("ErrorCloseApplications"))))
+                {
+                    case FileAnswer.Cancel:
+                        throw new OperationCanceledException();
+
+                    case FileAnswer.Skip:
+                        Log("Going on with them running");
+                        return;
+                }
+            }
+        }
+
+        /// <summary>Starts the closed programs again that asked Windows for it, unless the command line has setup
+        /// start none.</summary>
+        private void RestartPrograms()
+        {
+            if (!closing || request.Close is not { Restart: true } close) return;
+
+            events.Status(Text("StatusRestartingApplications"));
+            Log(close.Closer.Restart()
+                ? "Started the closed programs again that had asked Windows for it"
+                : "Not every closed program could be started again");
         }
 
         // [InstallDelete]
@@ -638,6 +693,7 @@ public static class Installer
                 Language = Uninstaller.Texts(request.Language, customMessages: hasCode),
                 Items = items,
                 Code = hasCode ? script.Code : [],
+                Mutexes = SetupStart.Mutexes(script),
             }.After(UninstallRecord.Read(recordPath));
             SaveFile(recordPath, record.Write);
             Log($"Saved the installation's record {recordPath}");
@@ -695,8 +751,9 @@ public static class Installer
         /// Runs the <c>[Run]</c> entries that aren't <c>postinstall</c>, and gives the ones that are, for the last
         /// page.  A silent installation has no last page: it leaves out the entries marked <c>skipifsilent</c> and
         /// runs the <c>postinstall</c> ones that are left.  A program that can't be started is reported and the rest
-        /// still run.  The order is the one an installer Inno Setup made keeps (checked 31 December 2026): the
-        /// entries that aren't <c>postinstall</c>, each one's <c>Check</c> asked as its turn comes; then
+        /// still run.  The order is the one an installer Inno Setup made keeps (checked 31 December 2026, and 1
+        /// January 2027 for the closed programs): the entries that aren't <c>postinstall</c>, each one's
+        /// <c>Check</c> asked as its turn comes; then the closed programs are started again (TDD 6.3); then
         /// <c>CurStepChanged(ssPostInstall)</c>; then the <c>Check</c> of each <c>postinstall</c> entry; and in a
         /// silent installation <c>CurPageChanged(wpFinished)</c>, where a wizard would show its last page, and then
         /// those programs.
@@ -722,6 +779,7 @@ public static class Installer
                 if (Program(entry) is { } program) Start(program);
             }
 
+            RestartPrograms();
             request.Code?.Installed();
 
             var after = new List<ProgramToRun>();

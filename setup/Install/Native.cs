@@ -53,6 +53,51 @@ internal static unsafe partial class Native
     [LibraryImport("ole32.dll")]
     public static partial int CoCreateInstance(in Guid classId, nint outer, uint context, in Guid interfaceId, out nint instance);
 
+    // The Restart Manager (TDD 6.3): the programs using files, closed and started again.
+
+    /// <summary>The letters in a Restart Manager session's key.</summary>
+    public const int RmSessionKeyLength = 32;
+
+    /// <summary>Close a program that doesn't close when asked.</summary>
+    public const uint RmForceShutdown = 0x1;
+
+    /// <summary>What the Restart Manager answers when there are more programs than the list has room for.</summary>
+    public const int ErrorMoreData = 234;
+
+    /// <summary>A program the Restart Manager found, as Windows lays it out.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RmProcessInfo
+    {
+        public uint ProcessId;
+        public uint StartedLow;
+        public uint StartedHigh;
+        public fixed char AppName[256];
+        public fixed char ServiceShortName[64];
+        public uint ApplicationType;
+        public uint AppStatus;
+        public uint SessionId;
+        public int Restartable;
+    }
+
+    [LibraryImport("rstrtmgr.dll")]
+    public static partial int RmStartSession(out uint session, uint flags, char* key);
+
+    [LibraryImport("rstrtmgr.dll")]
+    public static partial int RmRegisterResources(uint session, uint files, nint* fileNames, uint applications, nint processes,
+        uint services, nint serviceNames);
+
+    [LibraryImport("rstrtmgr.dll")]
+    public static partial int RmGetList(uint session, out uint needed, ref uint count, RmProcessInfo* programs, out uint rebootReasons);
+
+    [LibraryImport("rstrtmgr.dll")]
+    public static partial int RmShutdown(uint session, uint flags, nint status);
+
+    [LibraryImport("rstrtmgr.dll")]
+    public static partial int RmRestart(uint session, uint flags, nint status);
+
+    [LibraryImport("rstrtmgr.dll")]
+    public static partial int RmEndSession(uint session);
+
     /// <summary>The text Windows has for one of its error codes, in Windows' language.</summary>
     public static string ErrorText(int code) => Marshal.GetPInvokeErrorMessage(code).Trim();
 

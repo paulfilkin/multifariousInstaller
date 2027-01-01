@@ -704,7 +704,7 @@ public class CodeSetupTests
     [Fact]
     public void EachPageOfTheWizard_HasInnoSetupsNumber()
     {
-        Assert.Equal([1L, 6, 8, 9, 10, 12, 14], WizardPages.All.Select(WizardPages.CodeId));
+        Assert.Equal([1L, 6, 8, 9, 10, 11, 12, 14], WizardPages.All.Select(WizardPages.CodeId));
         Assert.Equal(11, CodePages.Preparing);
     }
 

@@ -179,9 +179,11 @@ internal static class UninstallProgram
 
     /// <summary>
     /// What both ways of uninstalling share, in the order an uninstaller Inno Setup made keeps (checked 31 December
-    /// 2026): the script's code is told the uninstaller has started (<c>InitializeUninstall</c>), which can stop
-    /// it; the question; the removal, with the code told of its steps.  The exit code is reported to the
-    /// uninstaller that started this copy as soon as it is known.
+    /// 2026, and 1 January 2027 for the running application): the script's code is told the uninstaller has started
+    /// (<c>InitializeUninstall</c>), which can stop it; the question; the look for the running application by the
+    /// script's <c>AppMutex</c>, where OK looks again and Cancel, or nothing to ask, ends with exit code 1; the
+    /// removal, with the code told of its steps.  The exit code is reported to the uninstaller that started this
+    /// copy as soon as it is known.
     /// </summary>
     /// <returns>The exit code and what the removal gave; null when the record's code can't be read.</returns>
     private static (int Code, UninstallResult Result)? Removed(UninstallRecord record, SetupCommandLine line, SetupLog log)
@@ -212,6 +214,13 @@ internal static class UninstallProgram
 
         if (code is not null && !code.InitializeUninstall()) return Ended(UninstallExit.NotStarted, "InitializeUninstall did not give True, so nothing is removed");
         if (!line.Silent && !Yes(record)) return Ended(UninstallExit.Cancelled, "Answered No to the uninstaller's question");
+
+        // AppMutex (TDD 6.3): the application is running while a mutex the script named is there.
+        Func<string, string, bool>? ask = line.SuppressMessageBoxes
+            ? null
+            : (text, caption) => Win32.MessageBox(0, text, caption, Win32.MbOkCancel | Win32.MbIconError | Win32.MbSetForeground | Reading(record)) == Win32.IdOk;
+        if (!SetupStart.NoCopyRuns(record.Mutexes, record.Text("UninstallAppRunningError"), record.Text("UninstallAppFullTitle"), "the uninstaller", ask, log))
+            return Ended(UninstallExit.NotStarted, "Nothing was removed");
 
         UninstallResult result;
         if (!line.VerySilent && Windows.Register())

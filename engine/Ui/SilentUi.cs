@@ -70,12 +70,13 @@ internal sealed class SilentUi(InstallerPackage package, IInstallPlaces places, 
 
     /// <summary>
     /// A file that can't be written: Windows' own three buttons, as Inno Setup had them for years.  Retry tries
-    /// again (and takes the read-only mark off a file that has it), Ignore leaves the file out, Abort cancels.
+    /// again (and takes the read-only mark off a file that has it), Ignore leaves the file out, Abort cancels.  A
+    /// running program that can't be closed is asked about the same way, with no file to name (TDD 6.3).
     /// </summary>
     /// <param name="owner">The window the box belongs to, or 0 for none.</param>
     public static FileAnswer AboutFile(nint owner, FileProblem problem, string title, Language language)
     {
-        var text = problem.Path + "\r\n\r\n" + problem.Message;
+        var text = problem.Path.Length > 0 ? problem.Path + "\r\n\r\n" + problem.Message : problem.Message;
         var type = Win32.MbAbortRetryIgnore | Win32.MbIconWarning | Win32.MbDefaultButton2 | Reading(language) | (owner == 0 ? Win32.MbSetForeground : 0);
         return Win32.MessageBox(owner, text, title, type) switch
         {

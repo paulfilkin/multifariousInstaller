@@ -28,6 +28,10 @@ internal static class Program
         {
             if (line.Check) return Check(state, package);
 
+            // The engine as a program that stays open, for a check (TDD 9.2): before anything else, since a copy of
+            // it in an installation's folder would otherwise be that installation's uninstaller.
+            if (line.CheckRunning is { } mark) return RunningCheck.Run(mark);
+
             // With no installer's data, beside an installation's record, it is that installation's uninstaller, which
             // answers /HELP with its own switches (TDD 6.7).
             if (state == PackageState.None && UninstallProgram.Find(line) is { } uninstaller) return UninstallProgram.Run(uninstaller, line, args);
@@ -135,13 +139,16 @@ internal static class Program
                 : (text, caption) => Win32.MessageBox(0, text, caption, Win32.MbOkCancel | Win32.MbIconError | Win32.MbSetForeground | SilentUi.Reading(language)) == Win32.IdOk;
             if (!SetupStart.NoCopyRuns(script, texts, ask, log)) return SetupExit.NotStarted;
 
+            // What finds the running programs that use the installation's files, closes them and starts them again
+            // (TDD 6.3): Windows' Restart Manager, for as long as setup runs.
+            using var programs = new RestartManager();
             if (line.Silent)
             {
-                return SilentSetup.Run(new SilentInstallation(package, places, language, previous, line, program) { Code = code },
+                return SilentSetup.Run(new SilentInstallation(package, places, language, previous, line, program) { Code = code, Programs = programs },
                     new SilentUi(package, places, language, previous, line, program, log, boxes), log);
             }
 
-            var wizard = new WizardWindow(package, places, language, previous, line, program, log, code: code);
+            var wizard = new WizardWindow(package, places, language, previous, line, program, log, code: code, programs: programs);
             boxes.Owner = wizard.Window;
             return wizard.Run();
         }

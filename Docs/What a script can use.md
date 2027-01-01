@@ -96,7 +96,7 @@ Read, and different from Inno Setup:
 
 - **`PrivilegesRequired`**: a script compiles with either value, but setup installs only from one with `lowest`.  Installing for all users is not built yet.  Inno Setup's default is `admin`, so a script without the directive is refused when its installer is run.
 - **`PrivilegesRequiredOverridesAllowed`** changes nothing yet.  Setup asks no question about who to install for, and its switches for that choose nothing.
-- **`CloseApplications`**: nothing is closed yet.  `AppMutex` is acted on.
+- **`CloseApplications`** is acted on: setup closes the running programs that use a file it replaces, and starts them again.  Inno Setup's `RestartApplications`, `CloseApplicationsFilter` and `CloseApplicationsFilterExcludes` are not read: setup starts the programs again unless `/NORESTARTAPPLICATIONS` is given, and looks at `.exe`, `.dll` and `.chm` files, which are Inno Setup's defaults.  See [Installing and uninstalling](Installing%20and%20uninstalling.md#a-program-that-is-running).
 - **`Compression` and `SolidCompression`** choose nothing.  An installer has one compression, Brotli.
 - **`WizardStyle`** changes nothing.  The wizard has one look.
 - **`MinVersion` and `ArchitecturesAllowed`** are not yet checked when setup starts.

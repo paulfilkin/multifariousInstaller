@@ -11,14 +11,19 @@ public enum WizardPage
     SelectProgramGroup,
     SelectTasks,
     Ready,
+
+    /// <summary>Preparing to Install: shown only when a running program uses a file the installation replaces or
+    /// deletes (TDD 6.3).</summary>
+    Preparing,
     Installing,
     Finished,
 }
 
 /// <summary>
 /// Which pages a script's wizard shows (TDD 5.1), by the conditions of Inno Setup's help (Wizard Pages, read 31
-/// December 2026) and its defaults for the directives a script doesn't set.  Preparing to Install is not here: setup
-/// stops at it only for what is not built yet.
+/// December 2026) and its defaults for the directives a script doesn't set.  Preparing to Install is not among the
+/// pages a script calls for: the wizard stops at it, between Ready to Install and Installing, only when it finds a
+/// running program to ask about.
 /// </summary>
 public static class WizardPages
 {
@@ -26,7 +31,7 @@ public static class WizardPages
     public static IReadOnlyList<WizardPage> All { get; } =
     [
         WizardPage.Welcome, WizardPage.SelectDir, WizardPage.SelectProgramGroup, WizardPage.SelectTasks, WizardPage.Ready,
-        WizardPage.Installing, WizardPage.Finished,
+        WizardPage.Preparing, WizardPage.Installing, WizardPage.Finished,
     ];
 
     /// <summary>A page's number as <c>CurPageChanged</c> is given it (TDD 4.6): its <c>wp</c> constant.</summary>
@@ -37,6 +42,7 @@ public static class WizardPages
         WizardPage.SelectProgramGroup => CodePages.SelectProgramGroup,
         WizardPage.SelectTasks => CodePages.SelectTasks,
         WizardPage.Ready => CodePages.Ready,
+        WizardPage.Preparing => CodePages.Preparing,
         WizardPage.Installing => CodePages.Installing,
         _ => CodePages.Finished,
     };

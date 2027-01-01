@@ -44,6 +44,10 @@ public sealed record SilentInstallation(InstallerPackage Package, IInstallPlaces
     /// <summary>The script's <c>[Code]</c> (TDD 4.6), whose <c>InitializeSetup</c> has been called; null for a
     /// script without code.</summary>
     public SetupCode? Code { get; init; }
+
+    /// <summary>What finds the running programs that use the installation's files, closes them and starts them
+    /// again (TDD 6.3); null to look for none.</summary>
+    public IProgramCloser? Programs { get; init; }
 }
 
 /// <summary>
@@ -58,6 +62,9 @@ public sealed record SilentInstallation(InstallerPackage Package, IInstallPlaces
 /// <c>/SUPPRESSMSGBOXES</c> the answer is Yes.</item>
 /// <item>A file that can't be written is asked about.  With <c>/SUPPRESSMSGBOXES</c> the answer is to stop, which
 /// undoes the installation and ends setup with exit code 5.</item>
+/// <item>Running programs that use the installation's files are closed without a question, and started again
+/// afterwards (TDD 6.3; checked 1 January 2027).  One that doesn't close is asked about as a file that can't be
+/// written is, with the same fixed answer.</item>
 /// <item>What stops setup is reported in a message box, and with <c>/SUPPRESSMSGBOXES</c> by the exit code alone.</item>
 /// <item>The script's code is told of each page a wizard would show, in the wizard's order, and of Preparing to
 /// Install before the Installing page (<c>CurPageChanged</c>), so code that ticks tasks on the tasks page does it
@@ -135,15 +142,21 @@ public static class SilentSetup
         if (!folderChecked && Folder() is { } refused) return refused;
         if (!groupChecked && Group() is { } unnamed) return unnamed;
 
-        code?.PageChanged(CodePages.Preparing);
-        code?.PageChanged(CodePages.Installing);
-
-        var request = choices.Request(what.Package, what.Places, what.Language, what.SetupProgram, line.Parameters) with
+        InstallRequest Asked() => choices.Request(what.Package, what.Places, what.Language, what.SetupProgram, line.Parameters) with
         {
             Silent = true,
             Log = log.Line,
             Code = code,
         };
+
+        // Preparing to Install: where a wizard would list the running programs that use the files and ask, they
+        // are found here and closed by the installation without a question.
+        code?.PageChanged(CodePages.Preparing);
+        var closing = RunningPrograms.Choice(script.Directive("CloseApplications"), line.CloseApplications, line.ForceCloseApplications, line.RestartApplications);
+        var programs = RunningPrograms.Look(Asked(), closing, what.Programs, line.LogCloseApplications, log.Line);
+        code?.PageChanged(CodePages.Installing);
+
+        var request = Asked() with { Close = programs };
         if (what.Change is not null) request = what.Change(request);
 
         var result = ui.Install((shown, cancellation) => Installer.Run(request, new Answers(shown, boxes, log), cancellation));
@@ -175,8 +188,9 @@ public static class SilentSetup
 
     /// <summary>
     /// Between the installation and whatever shows it: how far it is always goes through, and a question or a
-    /// report only when message boxes are shown.  Otherwise a file that can't be written stops the installation,
-    /// which is the fixed answer Inno Setup's help gives (Abort), and a report is left to the log.
+    /// report only when message boxes are shown.  Otherwise a file that can't be written, or a program that can't be
+    /// closed, stops the installation, which is the fixed answer Inno Setup's help gives (Abort), and a report is
+    /// left to the log.
     /// </summary>
     private sealed class Answers(IInstallEvents shown, bool boxes, SetupLog log) : IInstallEvents
     {
