@@ -22,7 +22,10 @@
   above the output changes its height, and F6 takes in the output.  The status bar announces the compile, the
   installer, the errors and a stop.  The setup engine goes beside the application, as it does beside `mic.exe`, and
   publishing the application puts it there.
-- The application has an icon of its own: a cube of blocks in a roundel with a ribbon round it.
+- The application has an icon of its own: a cube of blocks in a roundel with a ribbon round it.  The About window
+  shows it above the program's name.
+- An installer from a script with no `SetupIconFile` has that icon too, in Explorer, on the taskbar and in setup's
+  windows: the wizard's header, the language dialog and the uninstaller.  A script's own icon takes its place.
 - `mic.exe` compiles a script from the command line, for build and release tools that call Inno Setup's compiler
   today: `mic script.iss`.  `/D<name>[=<value>]` defines a name before the script is read, `/O<folder>` and
   `/F<name>` take the place of the script's output folder and file name, `/Q` prints errors only, `/Qp` errors and

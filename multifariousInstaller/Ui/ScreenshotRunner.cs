@@ -30,7 +30,9 @@ public static class ScreenshotRunner
     private const uint NoSize = 0x0001, NoMove = 0x0002, NoActivate = 0x0010;
 
     /// <summary>Takes the window's picture after it has drawn, then exits.</summary>
-    public static void Prepare(Window window, string path, int width, int height, double? scale, bool report = false)
+    /// <param name="dialog">The name a dialog has in the report ("About window").  A dialog keeps the size it gives
+    /// itself, and <paramref name="width"/> and <paramref name="height"/> are the main window's alone.</param>
+    public static void Prepare(Window window, string path, int width, int height, double? scale, bool report = false, string? dialog = null)
     {
         window.ShowActivated = report;
         window.Topmost = false;
@@ -39,8 +41,12 @@ public static class ScreenshotRunner
         window.WindowState = WindowState.Normal;
         window.Left = 40;
         window.Top = 40;
-        window.Width = Math.Max(window.MinWidth, width);
-        window.Height = Math.Max(window.MinHeight, height);
+        if (dialog is null)
+        {
+            window.Width = Math.Max(window.MinWidth, width);
+            window.Height = Math.Max(window.MinHeight, height);
+        }
+
         if (!report) window.SourceInitialized += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(window).Handle;
@@ -56,7 +62,7 @@ public static class ScreenshotRunner
             CompositionTarget.Rendering -= OnFrame;
             try
             {
-                if (report) AccessibilityReport.Write(window, path);
+                if (report) AccessibilityReport.Write(window, path, dialog ?? "Main window");
                 else Save(window, path, scale);
             }
             catch (Exception ex)

@@ -38,6 +38,10 @@
     <SolidColorBrush x:Key="WarningSoft" Color="#FBF1E2" />
     <SolidColorBrush x:Key="Danger" Color="#B3261E" />
 
+    <!-- A link's text: the brand teal, 6:1 on Surface.  Fluent's own colour for a link follows the theme of Windows,
+         not the palette in use. -->
+    <SolidColorBrush x:Key="Link" Color="#0E6E6E" />
+
     <!-- The script editor's colours (TDD 8.5), one for each kind of run the library finds in a script.  Each is
          4.5:1 or better on Surface, the editor's background, and a test fails when one isn't. -->
     <SolidColorBrush x:Key="CodeSection" Color="#0E6E6E" />

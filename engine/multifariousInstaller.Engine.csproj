@@ -13,6 +13,9 @@
     <AssemblyName>multifariousInstaller.Engine</AssemblyName>
     <RootNamespace>MultifariousInstaller.Engine</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The icon of an installer whose script names none (TDD 7.1): the application's own, the one file there is.
+         The compiler takes it out when it puts a script's icon in. -->
+    <ApplicationIcon>..\multifariousInstaller\Resources\multifariousInstaller.ico</ApplicationIcon>
     <Product>multifariousInstaller</Product>
     <AssemblyTitle>multifariousInstaller setup engine</AssemblyTitle>
     <Company>multifarious</Company>
