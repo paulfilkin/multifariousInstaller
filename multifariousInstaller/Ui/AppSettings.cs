@@ -28,6 +28,9 @@ public sealed class AppSettings
     public double WindowHeight { get; set; } = 820;
     public bool WindowMaximised { get; set; }
 
+    /// <summary>The height of the compiler's output below the editor, before zoom (TDD 8.5).</summary>
+    public double OutputHeight { get; set; } = 220;
+
     /// <summary>Scripts opened recently, most recent first.</summary>
     public List<string> RecentScripts { get; set; } = [];
 

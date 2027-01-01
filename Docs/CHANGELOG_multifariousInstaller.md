@@ -3,7 +3,6 @@
 ## 0.1.0 - unreleased
 
 - The application opens with its top bar, menu and status bar, in light, dark and high-contrast themes, with zoom.
-  Scripts can't be compiled from it yet.
 - The application edits a script.  Sections, directive and parameter names, constants, comments and preprocessor
   lines are coloured, and in `[Code]` Pascal's own words, strings, numbers and comments, with line numbers beside the
   text.  New, Open, Save and Save as are in the menu with Ctrl+N, Ctrl+O, Ctrl+S and Ctrl+Shift+S, and Open and Save
@@ -14,6 +13,15 @@
   with match case and whole word), Replace (Ctrl+H) and Go to line (Ctrl+G).  A match that is found has a fill
   behind it and a pointer beside its line's number.  Tab types two spaces and Enter keeps the indent, so F6 moves
   the keyboard between the editor and the top bar.  The status bar shows the caret's line and column.
+- The application compiles the script: Compile in the top bar and the menu, or Ctrl+F9.  It saves the script first,
+  and the editor stays usable while it compiles.  The compiler's output opens below the editor, with the lines
+  `mic.exe` prints, a progress bar, and Stop, which leaves no installer.  Once an installer is made, Run the
+  installer starts it and Show in folder opens its folder with the file selected.  Enter or a double-click on an
+  error goes to its line, which gets a pointer beside its number; an error in a file the script includes opens that
+  file in a window of its own.  Ctrl+C copies the selected lines of the output and Copy all of them, the splitter
+  above the output changes its height, and F6 takes in the output.  The status bar announces the compile, the
+  installer, the errors and a stop.  The setup engine goes beside the application, as it does beside `mic.exe`, and
+  publishing the application puts it there.
 - The application has an icon of its own: a cube of blocks in a roundel with a ribbon round it.
 - `mic.exe` compiles a script from the command line, for build and release tools that call Inno Setup's compiler
   today: `mic script.iss`.  `/D<name>[=<value>]` defines a name before the script is read, `/O<folder>` and

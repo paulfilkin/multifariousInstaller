@@ -130,7 +130,7 @@ The details are in the log.</value></data>
   <data name="Kb_ZoomIn" xml:space="preserve"><value>Zoom in</value></data>
   <data name="Kb_ZoomOut" xml:space="preserve"><value>Zoom out</value></data>
   <data name="Kb_ZoomReset" xml:space="preserve"><value>Zoom to 100%</value></data>
-  <data name="Kb_NextPanel" xml:space="preserve"><value>Move between the editor and the top bar</value></data>
+  <data name="Kb_NextPanel" xml:space="preserve"><value>Move to the next part of the window</value></data>
   <data name="Kb_New" xml:space="preserve"><value>New script</value></data>
   <data name="Kb_Open" xml:space="preserve"><value>Open a script</value></data>
   <data name="Kb_Save" xml:space="preserve"><value>Save</value></data>
@@ -140,4 +140,41 @@ The details are in the log.</value></data>
   <data name="Kb_FindNext" xml:space="preserve"><value>Find next</value></data>
   <data name="Kb_FindPrevious" xml:space="preserve"><value>Find previous</value></data>
   <data name="Kb_GoToLine" xml:space="preserve"><value>Go to line</value></data>
+  <data name="Kb_Compile" xml:space="preserve"><value>Compile the script</value></data>
+  <data name="Menu_Compile" xml:space="preserve"><value>Compile</value></data>
+  <data name="Menu_Stop" xml:space="preserve"><value>Stop compiling</value></data>
+  <data name="Menu_Output" xml:space="preserve"><value>Output</value></data>
+  <data name="Script_Compile" xml:space="preserve"><value>Compile</value></data>
+  <data name="Script_Stop" xml:space="preserve"><value>Stop compiling</value></data>
+  <data name="Output_Name" xml:space="preserve"><value>Compiler output</value></data>
+  <data name="Output_Title" xml:space="preserve"><value>Output</value></data>
+  <data name="Output_Lines" xml:space="preserve"><value>Output lines</value></data>
+  <data name="Output_Progress" xml:space="preserve"><value>Compile progress</value></data>
+  <data name="Output_Percent" xml:space="preserve"><value>{0} %</value></data>
+  <data name="Output_Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Output_Run" xml:space="preserve"><value>Run the installer</value></data>
+  <data name="Output_ShowInFolder" xml:space="preserve"><value>Show in folder</value></data>
+  <data name="Output_Copy" xml:space="preserve"><value>Copy the output</value></data>
+  <data name="Output_Close" xml:space="preserve"><value>Close the output</value></data>
+  <data name="Output_Resize" xml:space="preserve"><value>Resize the output</value></data>
+  <data name="Output_GoToError" xml:space="preserve"><value>{0} goes to the error</value></data>
+  <data name="Output_RunFailed" xml:space="preserve"><value>The installer could not be started.
+
+{0}</value></data>
+  <data name="Output_FolderFailed" xml:space="preserve"><value>The folder could not be shown.
+
+{0}</value></data>
+  <data name="Output_WindowFailed" xml:space="preserve"><value>{0} could not be opened in a window of its own.
+
+{1}</value></data>
+  <data name="Output_CopyFailed" xml:space="preserve"><value>The output could not be copied: another program has the clipboard.</value></data>
+  <data name="Status_Compiling" xml:space="preserve"><value>Compiling {0}…</value></data>
+  <data name="Status_Stopping" xml:space="preserve"><value>Stopping the compile…</value></data>
+  <data name="Status_Made" xml:space="preserve"><value>Installer made: {0}</value></data>
+  <data name="Status_OneError" xml:space="preserve"><value>1 error. No installer was made.</value></data>
+  <data name="Status_Errors" xml:space="preserve"><value>{0} errors. No installer was made.</value></data>
+  <data name="Status_Stopped" xml:space="preserve"><value>Compile stopped. No installer was made.</value></data>
+  <data name="Status_NotCompiled" xml:space="preserve"><value>No installer was made. The output has the reason.</value></data>
+  <data name="Status_Copied" xml:space="preserve"><value>Output copied</value></data>
+  <data name="Key_Enter" xml:space="preserve"><value>Enter</value></data>
 </root>

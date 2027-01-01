@@ -18,7 +18,7 @@ Read `Docs/Design/TDD_multifariousInstaller.md` before changing anything structu
 multifariousInstaller.sln
 multifariousInstaller\            the application: WPF, net10.0-windows
   App.xaml(.cs)                   start-up order and the command line (CommandLine)
-  MainWindow.xaml(.cs)            top bar, body, status bar; the script, its commands and the menu; zoom; window placement
+  MainWindow.xaml(.cs)            top bar, body, status bar; the script, its commands and the menu; Compile, Stop and going to an error; zoom; window placement
   Core\Log.cs                     the log, %LocalAppData%\multifariousInstaller\Logs
   Resources\Strings.resx          every interface string
   Resources\multifariousInstaller.ico   the program's icon (TDD 8.1)
@@ -26,6 +26,7 @@ multifariousInstaller\            the application: WPF, net10.0-windows
   Ui\UiKit.cs, MessageDialog.cs, AboutWindow.cs            building blocks and windows
   Ui\ScriptEditor.cs              the script editor: WPF's text box with the colouring drawn over it, and line numbers (TDD 8.5)
   Ui\FindBar.cs                   the bar above the editor: Find, Replace and Go to line
+  Ui\OutputPane.cs                the compiler's output below the editor: its lines, progress, Stop, Run and Show in folder (TDD 8.5)
   Ui\LanguageManager.cs, Zoom.cs, WindowFit.cs, Shortcuts.cs, ShortcutTable.cs, AppSettings.cs
   Ui\ScreenshotRunner.cs, AccessibilityReport.cs           the checks' pictures and report
 engine\                           the setup engine: NativeAOT, no packages; uses the setup library
@@ -56,6 +57,7 @@ setup\                            the setup library: no UI, no packages, NativeA
   Edit\ScriptFile.cs              a script's file as the editor holds it: its byte-order mark and line ending kept
   Edit\ScriptSearch.cs            find and replace in the editor's text
   Compile\SetupCompiler.cs        makes an installer from a script, or gives every error (TDD 7.1)
+  Compile\CompileOutput.cs        a compile with its output: the lines mic.exe prints and the application shows (TDD 7.3)
   Compile\SourceFiles.cs          the files a [Files] entry names
   Compile\ExeResources.cs, IconFile.cs, VersionResource.cs, Native.cs   the installer's icon and version details
   Package\InstallerPackage.cs     finds, checks and reads the data in an installer (TDD 7.2)
@@ -76,7 +78,7 @@ cli\                              the command-line compiler, mic.exe: NativeAOT,
   Program.cs                      start: UTF-8 output, Ctrl+C, the engine beside the program
   CommandLine.cs                  reads a command line: the switches acted on and the ones refused by name
   CompilerRun.cs                  one run: compiles, prints, gives the exit code
-  CliTexts.cs                     what it prints, in English
+  CliTexts.cs                     the switches and what is wrong with a command line, in English; a compile's lines are the library's
 tests\multifariousInstaller.Tests\   unit tests for the library and the command-line compiler; the palettes come beside them
   Scripts\                        sample scripts written for the tests, and a sample message file
   Scripts\Compile\                the files the sample script Compile.iss makes an installer from
@@ -140,15 +142,29 @@ cli\bin\Release\net10.0\win-x64\publish\mic.exe /?
 
 That one command publishes the engine too and copies it beside `mic.exe`, where the message files are: the folder is what a build tool is pointed at.  It must publish with no trim or AOT warning, which is the check that the reader and the compiler compile with NativeAOT.  `mic.exe` from a build that is not a publish has no engine beside it and ends with exit code 1.
 
+The application looks for the engine beside itself too (TDD 8.5), and publishing it puts it there:
+
+```
+dotnet publish multifariousInstaller\multifariousInstaller.csproj -c Release
+```
+
+A build of the application that is not a publish has no engine, and Compile reports in the output that it is missing.  To compile from a development build, publish the engine (above) and name it:
+
+```
+dotnet run --project multifariousInstaller -- --engine engine\bin\Release\net10.0-windows\win-x64\publish\multifariousInstaller.Engine.exe
+```
+
 An installer's own switches for checking (TDD 9.2): `/CHECKPAGES="<folder>"` saves a picture of the language dialog, of every page of the wizard and of a `/SILENT` installation's window in the folder, with `pages.txt` listing each page's controls in Tab order and the name a screen reader is given, and installs nothing; `/LANG=<name>` chooses the language and `/CHECKSCALE=<percent>` the scale.  An uninstaller (`unins000.exe` beside its `unins000.mfi`) takes `/CHECKPAGES` and `/CHECKSCALE` too: one picture of its window, in the record's language, and nothing removed.
 
-The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`, a script's path to open it, and `--show <find|replace|goto|layer>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
+The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`, a script's path to open it, `--line <n>` to go to a line of it, `--engine <file>` for the setup engine, and `--show <find|replace|goto|layer|compile|error>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
 
 ```
 dotnet run --no-build --project multifariousInstaller\multifariousInstaller.csproj -- --screenshot multifariousInstaller\shots\main-light.png --theme light tests\multifariousInstaller.Tests\Scripts\Code.iss --show replace
 ```
 
 The editor's colouring is a layer drawn over a text box (TDD 8.5).  After a change to `Ui\ScriptEditor.cs`, take the picture with `--show layer` and a sample script at `--scale 1`, at `--scale 1.5` and at `--zoom 200`: the text box's own text is in the colour for errors beneath the layer, and none of it may show.  Look at the pictures with the bar open, in light, dark and `--high-contrast`, after a change to `Ui\FindBar.cs`, and run `--a11y-report` with `--show replace`: it must find no problem.
+
+`--show compile` compiles the script named, for real, and the picture or report waits for it; `--show error` then goes to the first error in the script.  Both need `--engine`, and a script outside the repository: copy a sample and its folder from `tests\multifariousInstaller.Tests\Scripts\` to the temporary folder, since the installer goes where the script puts it.  After a change to `Ui\OutputPane.cs` or to Compile in the main window, look at the pictures of a compile that works and of one with errors, in light, dark and `--high-contrast`, at `--scale 1`, `--scale 1.5` and `--zoom 200`, and run `--a11y-report` with `--show compile`: it must find no problem.  The progress bar and Stop are there only while a compile runs, so no picture shows them: check those by hand.
 
 The version is `<Version>` in `multifariousInstaller\multifariousInstaller.csproj`, `engine\multifariousInstaller.Engine.csproj` and `cli\multifariousInstaller.Cli.csproj`.  There is no release process yet.
 
@@ -159,7 +175,7 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - A script error's text goes in `setup\Script\ScriptErrors.cs` with an id of its own, never in the code that finds it.  It names the feature; its `Origin` names the file and line.
 - A directive, parameter, flag or constant added to the reader goes into a sample script in `tests\multifariousInstaller.Tests\Scripts\` too, and a `[LangOptions]` entry into `Scripts\Messages\Sample.isl`.  A test fails when a directive or a constant has none.  A type, support function, constant or event added to the Pascal subset goes into `Scripts\Code.iss`, and a test fails when one has none.  Sample scripts are written for the tests: never copy from a real one.
 - The files in `setup\Bundled\` are Inno Setup's, byte for byte: never edit, reformat or re-save one, and copy them only with a command that copies bytes.  A test compares each with `BundledFiles.sha256`.  A newer version replaces the files, that list and the version in `ThirdPartyNotices.txt` in one branch (TDD 11).
-- Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from the English ones in `engine\EngineTexts.cs`: what it reports when it has no installer data, what the uninstaller reports when its record is missing or damaged, the list of switches `/HELP` shows, and, until the part each names is built, why it won't install (TDD 5).  The uninstaller's other texts come from its record, where the installation saved them in its language.  The log's lines are English too, and are written where the thing they report is done (TDD 6.5), and so is what is reported when a script's `[Code]` fails while it runs, which is in `setup\Code\CodeFailure.cs` (TDD 4.6).  Add none without agreeing it.  What the command-line compiler prints is English, in `cli\CliTexts.cs`; a script error it prints is the library's.
+- Every interface string is in `Resources\Strings.resx`, keyed `Component_Purpose`.  The engine's texts come from the installer's message files, never from its own code, apart from the English ones in `engine\EngineTexts.cs`: what it reports when it has no installer data, what the uninstaller reports when its record is missing or damaged, the list of switches `/HELP` shows, and, until the part each names is built, why it won't install (TDD 5).  The uninstaller's other texts come from its record, where the installation saved them in its language.  The log's lines are English too, and are written where the thing they report is done (TDD 6.5), and so is what is reported when a script's `[Code]` fails while it runs, which is in `setup\Code\CodeFailure.cs` (TDD 4.6).  Add none without agreeing it.  A compile's lines are English too, in `setup\Compile\CompileOutput.cs`: the command-line compiler prints them and the application shows them in its output, so they are the same in both.  What else the command-line compiler prints is English, in `cli\CliTexts.cs`; a script error it prints is the library's.
 - Colours only through `DynamicResource` from `Ui\Themes\*.xaml`; a new key goes in all three palettes.  The editor's colours are the keys `Code` and the name of a kind of run (`ColourKind` in `setup\Edit\ScriptColours.cs`): a kind added there gets a key in all three, and a test fails without one, or with one under 4.5:1 on `Surface` in light or dark.
 - What the editor does that needs no interface goes in `setup\Edit\`, where the tests reach it: they can't reference the application.  The colouring follows the reader's rules, so a change to what the reader takes as a heading, a comment, a name or a constant, or to Pascal's words, is checked against `ScriptColours` too.
 - Every window: `UiKit.Typeface(this)`, `LanguageManager.Prepare(this)`, `ThemeManager.ApplyTitleBar(this)`, and `Zoom.Prepare(this)` last.  Never set `FontFamily` to a face; use the `UiFont`, `DisplayFont` and `CodeFont` resources.

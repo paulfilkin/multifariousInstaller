@@ -26,11 +26,25 @@
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
-  <!-- The setup library: what the editor asks about a script's text (TDD 8.5).  Inno Setup's message files come
-       beside the application with it. -->
+  <!-- The setup library: what the editor asks about a script's text, and the compiler (TDD 8.5).  Inno Setup's
+       message files come beside the application with it. -->
   <ItemGroup>
     <ProjectReference Include="..\setup\multifariousInstaller.Setup.csproj" />
   </ItemGroup>
+
+  <!-- Every installer is a copy of the setup engine, which the application looks for beside itself, as the
+       command-line compiler does (TDD 7.3).  Publishing the application publishes the engine too and puts it there,
+       so one command gives a folder that compiles.  A build that is not a publish has none, and the engine switch
+       on the command line names one (TDD 9.2). -->
+  <PropertyGroup>
+    <EngineProject>..\engine\multifariousInstaller.Engine.csproj</EngineProject>
+    <EnginePublished>..\engine\bin\$(Configuration)\net10.0-windows\win-x64\publish\multifariousInstaller.Engine.exe</EnginePublished>
+  </PropertyGroup>
+
+  <Target Name="PublishTheEngineBesideTheProgram" AfterTargets="Publish">
+    <MSBuild Projects="$(EngineProject)" Targets="Publish" Properties="Configuration=$(Configuration)" />
+    <Copy SourceFiles="$(EnginePublished)" DestinationFolder="$(PublishDir)" />
+  </Target>
 
   <!-- Every interface string is in Resources\Strings.resx; the Strings class is generated at build, into obj. -->
   <ItemGroup>

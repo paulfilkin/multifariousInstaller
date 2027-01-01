@@ -97,6 +97,8 @@ public static class ShortcutTable
         new("Editor.FindNext", "Kb_FindNext", ShortcutScope.Window, S(Key.F3)),
         new("Editor.FindPrevious", "Kb_FindPrevious", ShortcutScope.Window, S(Key.F3, Shift)),
         new("Editor.GoToLine", "Kb_GoToLine", ShortcutScope.Window, S(Key.G, Ctrl)),
+        // Stop has none of its own: it is the same button in the top bar (TDD 8.4).
+        new("Script.Compile", "Kb_Compile", ShortcutScope.Window, S(Key.F9, Ctrl)),
     ];
 
     public static ShortcutCommand? Find(string id) => Commands.FirstOrDefault(c => c.Id == id);

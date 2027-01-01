@@ -42,6 +42,11 @@
                             AutomationProperties.Name="{x:Static res:Strings.Script_Save}">
                         <Path Style="{StaticResource Icon}" Data="{StaticResource I.Save}" />
                     </Button>
+                    <!-- Compile, which is Stop while a compile runs (TDD 8.5).  The window sets its icon and name. -->
+                    <Button x:Name="CompileButton" Style="{StaticResource TopBarButton}" Click="OnCompile"
+                            AutomationProperties.Name="{x:Static res:Strings.Script_Compile}">
+                        <Path x:Name="CompileIcon" Style="{StaticResource Icon}" Data="{StaticResource I.Play}" />
+                    </Button>
                     <Button x:Name="MenuButton" Style="{StaticResource TopBarButton}" ToolTip="{x:Static res:Strings.Menu_Tooltip}" Click="OnMenu"
                             AutomationProperties.Name="{x:Static res:Strings.Menu_Tooltip}">
                         <Path Style="{StaticResource Icon}" Data="{StaticResource I.Menu}" />
@@ -50,8 +55,8 @@
             </Grid>
         </Border>
 
-        <!-- The script editor, with its bar for Find, Replace and Go to line above it (TDD 8.5).  The compiler's
-             output comes below it. -->
+        <!-- The script editor, with its bar for Find, Replace and Go to line above it and the compiler's output
+             below it (TDD 8.5). -->
         <Grid x:Name="Body" Grid.Row="1">
             <ContentControl x:Name="Host" Focusable="False" />
         </Grid>

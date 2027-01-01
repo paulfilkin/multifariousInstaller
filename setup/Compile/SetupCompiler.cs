@@ -45,6 +45,10 @@ public sealed record CompileResult(string? Installer, IReadOnlyList<ScriptError>
 /// </summary>
 public static class SetupCompiler
 {
+    /// <summary>The published setup engine's file name.  The command-line compiler and the application each look
+    /// for it beside themselves (TDD 7.3 and 8.5).</summary>
+    public const string EngineName = "multifariousInstaller.Engine.exe";
+
     /// <summary>Inno Setup's defaults for a script that doesn't set them.</summary>
     private const string DefaultOutputDir = "Output";
     private const string DefaultOutputName = "mysetup";
