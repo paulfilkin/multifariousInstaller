@@ -377,13 +377,17 @@ public sealed class CodeRunner
 
             case SupportId.Exec:
             case SupportId.ExecAsOriginalUser:
-                // Setup is not elevated, so the person who started it is who a program runs as either way.
+                // Where setup has no administrator rights, the person who started it is who a program runs as
+                // either way (TDD 5.4).
                 var file = Text(0);
                 var parameters = Text(1);
                 var folder = Text(2);
                 var show = (int)Number(3);
                 var wait = Number(4) == CodeSupport.WaitUntilTerminated;
-                var started = host.Exec(file, parameters, folder, show, wait, out var code);
+                int code;
+                var started = function.Id == SupportId.ExecAsOriginalUser
+                    ? host.ExecAsOriginalUser(file, parameters, folder, show, wait, out code)
+                    : host.Exec(file, parameters, folder, show, wait, out code);
                 Given(5).Value = CodeValue.Of(started && !wait ? StillRunning : code);
                 return CodeValue.Of(started);
 

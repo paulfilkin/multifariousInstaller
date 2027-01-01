@@ -6,7 +6,7 @@ namespace MultifariousInstaller.Tests;
 /// </summary>
 public class SampleScriptTests
 {
-    private static readonly string[] Samples = ["Minimal.iss", "Preprocessor.iss", "Directives.iss", "Constants.iss", "Everything.iss", "Messages.iss", "Compile.iss", "Install.iss", "Wizard.iss", "Code.iss"];
+    private static readonly string[] Samples = ["Minimal.iss", "Preprocessor.iss", "Directives.iss", "Constants.iss", "Everything.iss", "Messages.iss", "Compile.iss", "Install.iss", "Wizard.iss", "Code.iss", "AllUsers.iss", "InstallMode.iss"];
 
     private static ScriptModel Read(string name, IReadOnlyDictionary<string, string>? defines = null)
     {
@@ -34,6 +34,8 @@ public class SampleScriptTests
     [InlineData("Install.iss")]
     [InlineData("Wizard.iss")]
     [InlineData("Code.iss")]
+    [InlineData("AllUsers.iss")]
+    [InlineData("InstallMode.iss")]
     public void ASampleScript_IsRead(string name)
     {
         var script = Read(name);
@@ -54,6 +56,8 @@ public class SampleScriptTests
     [InlineData("Install.iss", 2)]
     [InlineData("Wizard.iss", 3)]
     [InlineData("Code.iss", 1)]
+    [InlineData("AllUsers.iss", 2)]
+    [InlineData("InstallMode.iss", 3)]
     public void ASampleScriptsLanguages_Load_FromTheBundledFiles(string name, int count)
     {
         var result = SetupLanguages.Load(Read(name), TestLanguages.Bundled);
@@ -128,7 +132,7 @@ public class SampleScriptTests
         var script = Read("Directives.iss");
 
         Assert.Equal(SetupDirectives.Names.Order(StringComparer.OrdinalIgnoreCase), script.Setup.Keys.Order(StringComparer.OrdinalIgnoreCase));
-        Assert.Equal(36, script.Setup.Count);
+        Assert.Equal(37, script.Setup.Count);
     }
 
     [Fact]

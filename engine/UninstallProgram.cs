@@ -16,7 +16,8 @@ namespace MultifariousInstaller.Engine;
 /// removes it, the record and the folder.  So whoever started the uninstaller gets its exit code when the work is
 /// done, as from one Inno Setup made (TDD 6.7).  The code runs in the one program from start to end, so what one of
 /// its events keeps in a variable a later one reads.  With <c>/HELP</c> or <c>/?</c> it lists its switches and
-/// removes nothing.
+/// removes nothing.  The uninstaller of an installation for all users needs administrator rights, and one without
+/// them starts itself again with them first (TDD 5.4).
 /// </summary>
 internal static class UninstallProgram
 {
@@ -70,7 +71,49 @@ internal static class UninstallProgram
 
         if (line.CheckPages is not null) return PagePictures.Run(record, line);
 
+        // An installation for all users is removed with administrator rights (TDD 5.4).  An uninstaller without
+        // them starts itself again with them before it makes its copy, and gives that one's exit code.
+        if (!copy && record.AllUsers && !Environment.IsPrivilegedProcess)
+        {
+            return line.ElevatedBy is null ? Elevated(record, uninstaller, line, arguments) : NoRights(record, line);
+        }
+
         return copy ? Second(record, line) : First(record, uninstaller, line, arguments);
+    }
+
+    /// <summary>The uninstaller started again with administrator rights, which Windows asks the person for.  When
+    /// they are refused nothing is removed, and the uninstaller ends as it does for No to its own question.</summary>
+    private static int Elevated(UninstallRecord record, string uninstaller, SetupCommandLine line, string[] arguments)
+    {
+        using var started = Elevation.Start(uninstaller, arguments, Environment.ProcessId.ToString(CultureInfo.InvariantCulture), out var refused);
+        if (started is not null)
+        {
+            started.WaitForExit();
+            return started.ExitCode;
+        }
+
+        if (!refused) return NoRights(record, line);
+
+        using var log = Log(record, line);
+        log?.Line("Administrator rights were refused, so nothing is removed");
+        log?.Line(string.Create(CultureInfo.InvariantCulture, $"Exit code {UninstallExit.Cancelled}"));
+        return UninstallExit.Cancelled;
+    }
+
+    /// <summary>An uninstaller that has no administrator rights and can get none: it reports that, in the
+    /// installation's language, and removes nothing.</summary>
+    private static int NoRights(UninstallRecord record, SetupCommandLine line)
+    {
+        using var log = Log(record, line);
+        log?.Line("The uninstaller has no administrator rights, which an installation for all users needs, so nothing is removed");
+        log?.Line(string.Create(CultureInfo.InvariantCulture, $"Exit code {UninstallExit.NotStarted}"));
+        if (!line.SuppressMessageBoxes)
+        {
+            Win32.MessageBox(0, record.Text("OnlyAdminCanUninstall"), record.Text("UninstallAppFullTitle"),
+                Win32.MbOk | Win32.MbIconError | Win32.MbSetForeground | Reading(record));
+        }
+
+        return UninstallExit.NotStarted;
     }
 
     /// <summary>

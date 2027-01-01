@@ -11,8 +11,9 @@ namespace MultifariousInstaller.Engine.Ui;
 /// <c>/CHECKPAGES="folder"</c> (TDD 9.2): every page the wizard has, made from the installer's own script and
 /// languages, with a picture of each saved in the folder and <c>pages.txt</c> beside them listing each page's
 /// controls in the order Tab takes, with the name a screen reader is given.  Nothing is installed, and the pages are
-/// as a first installation shows them, whatever is on the computer.  The last picture is the window of a
-/// <c>/SILENT</c> installation.  <c>/LANG</c> chooses the language and <c>/CHECKSCALE</c> the scale.  Given to an
+/// as a first installation shows them, whatever is on the computer.  Before them come the language dialog, for an
+/// installer with several languages, and the question of who to install for, for a script that has it asked.  The
+/// last picture is the window of a <c>/SILENT</c> installation.  <c>/LANG</c> chooses the language and <c>/CHECKSCALE</c> the scale.  Given to an
 /// uninstaller, it saves a picture of the uninstaller's window, in the language of its record.
 /// </summary>
 internal static class PagePictures
@@ -28,7 +29,9 @@ internal static class PagePictures
             if (!Windows.Register()) return 1;
 
             var pictures = new Pictures(line.CheckPages!);
-            using var places = new WindowsPlaces(allUsers: false, program);
+            // The pages are those of the script's own way of installing, for all users or for one person (TDD 5.4).
+            var allUsers = InstallMode.ScriptsOwn(package.Script);
+            using var places = new WindowsPlaces(allUsers, program);
             var choice = SetupLanguage.Choose(package.Script, package.Languages, line.Language, previous: null, Win32.GetUserDefaultUILanguage());
 
             if (package.Languages.Count > 1)
@@ -36,6 +39,16 @@ internal static class PagePictures
                 var dialog = new LanguageDialog(choice.DialogLanguage, package.Languages, choice.Language, line.CheckScale);
                 pictures.Take(dialog.Window, "language");
                 dialog.Close();
+            }
+
+            // The question of who to install for, where the script has it asked, as someone without administrator
+            // rights meets it, whoever takes the picture.
+            if (InstallMode.AllowsQuestion(package.Script))
+            {
+                var name = new WizardTexts(package.Script, choice.Language, new SetupConstants(places, choice.Language, line.Parameters)).AppName;
+                var question = new InstallModeDialog(choice.Language, name, allUsers, elevates: true, line.CheckScale);
+                pictures.Take(question.Window, "installmode");
+                question.Close();
             }
 
             var wizard = new WizardWindow(package, places, choice.Language, previous: null, line, program, log: null, WizardPages.All, line.CheckScale);

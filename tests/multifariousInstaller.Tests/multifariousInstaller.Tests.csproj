@@ -38,6 +38,8 @@
     <None Update="Scripts\Wizard\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- The files the sample script Code.iss installs. -->
     <None Update="Scripts\Code\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Scripts\AllUsers\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Scripts\InstallMode\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- The SHA-256 of each bundled message file, recorded when the files were brought in (TDD 11).  The files
          themselves come beside the tests through the library's project. -->
     <None Update="BundledFiles.sha256" CopyToOutputDirectory="PreserveNewest" />

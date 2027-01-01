@@ -48,6 +48,10 @@ public sealed class SetupCodeHost(IInstallPlaces places, string program, IReadOn
 
     public CodeExec Exec { get; set; } = Start;
 
+    /// <summary><c>ExecAsOriginalUser</c>.  A setup with administrator rights sets one that has the setup that
+    /// started it start the program (TDD 5.4); anywhere else it is <see cref="Exec"/>'s.</summary>
+    public CodeExec? ExecAsOriginalUser { get; set; }
+
     public bool HasWizard => SelectTasks is not null && IsTaskSelected is not null;
 
     string ICodeHost.Program => program;
@@ -74,13 +78,19 @@ public sealed class SetupCodeHost(IInstallPlaces places, string program, IReadOn
 
     bool ICodeHost.MutexExists(string name) => MutexExists(name);
 
-    bool ICodeHost.Exec(string file, string parameters, string folder, int show, bool wait, out int code)
+    bool ICodeHost.Exec(string file, string parameters, string folder, int show, bool wait, out int code) =>
+        Started("Exec", Exec, file, parameters, folder, show, wait, out code);
+
+    bool ICodeHost.ExecAsOriginalUser(string file, string parameters, string folder, int show, bool wait, out int code) =>
+        Started("ExecAsOriginalUser", ExecAsOriginalUser ?? Exec, file, parameters, folder, show, wait, out code);
+
+    private bool Started(string name, CodeExec exec, string file, string parameters, string folder, int show, bool wait, out int code)
     {
-        var started = Exec(file, parameters, folder, show, wait, out code);
+        var started = exec(file, parameters, folder, show, wait, out code);
         var line = parameters.Length > 0 ? $"{file} {parameters}" : file;
-        Log(!started ? string.Create(CultureInfo.InvariantCulture, $"Exec could not start {line}: Windows' error {code}")
-            : wait ? string.Create(CultureInfo.InvariantCulture, $"Exec ran {line}: exit code {code}")
-            : $"Exec started {line}, not waited for");
+        Log(!started ? string.Create(CultureInfo.InvariantCulture, $"{name} could not start {line}: Windows' error {code}")
+            : wait ? string.Create(CultureInfo.InvariantCulture, $"{name} ran {line}: exit code {code}")
+            : $"{name} started {line}, not waited for");
         return started;
     }
 

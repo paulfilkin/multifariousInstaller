@@ -224,6 +224,9 @@ internal static class ScriptErrors
     public static ScriptError InstallModeNotSupported(string file) =>
         new("MI717", new Origin(file, 0), "[Setup] has no ArchitecturesInstallIn64BitMode, which makes an installer that installs in 32-bit mode. That is not supported. Add ArchitecturesInstallIn64BitMode=x64compatible.");
 
+    public static ScriptError PreviousPrivilegesWithConstants(Origin at) =>
+        new("MI718", at, "AppId has a constant in it and PrivilegesRequiredOverridesAllowed allows dialog, so setup can't look for an earlier installation before it asks. Add UsePreviousPrivileges=no.");
+
     // [Code] (TDD 4.6)
 
     public static ScriptError CodeSyntax(Origin at, string expected, string found) =>

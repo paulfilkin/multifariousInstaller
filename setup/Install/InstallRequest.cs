@@ -38,7 +38,8 @@ public sealed record InstallRequest(InstallerPackage Package, IInstallPlaces Pla
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>Starts a <c>[Run]</c> program and, unless it is <c>nowait</c>, waits for it.  Left out,
-    /// <see cref="Installer.Start"/>.</summary>
+    /// <see cref="Installer.Start"/>.  A setup with administrator rights gives one that has a program marked
+    /// <see cref="ProgramToRun.AsOriginalUser"/> started by the setup that started it (TDD 5.4).</summary>
     public Func<ProgramToRun, ProgramStart> Start { get; init; } = Installer.Start;
 
     /// <summary>Takes a line for the log (TDD 6.5): what was written, what was left out and why.  The lines are
@@ -125,7 +126,13 @@ public interface IInstallEvents
 /// <param name="Filename">The program's full path.</param>
 /// <param name="Description">The text for its tick box on the last page.</param>
 /// <param name="NoWait">Don't wait for the program to end.</param>
-public sealed record ProgramToRun(string Filename, string Description, bool NoWait);
+public sealed record ProgramToRun(string Filename, string Description, bool NoWait)
+{
+    /// <summary>The program runs as the person who started setup, also when setup has administrator rights: an
+    /// entry marked <c>postinstall</c>, which is Inno Setup's default for one (TDD 5.4).  An entry without the mark
+    /// runs as setup does.</summary>
+    public bool AsOriginalUser { get; init; }
+}
 
 /// <summary>How an installation ended.</summary>
 public enum InstallOutcome
@@ -154,10 +161,6 @@ public enum InstallRefusal
     /// <summary>The script has <c>[Code]</c>, or a <c>Check</c> that asks a function in it, and the installation
     /// was asked for without what runs the code (<see cref="InstallRequest.Code"/>).  Setup always gives it.</summary>
     Code,
-
-    /// <summary>The script installs for all users, and setup can't ask for administrator rights yet (TDD 5.4).
-    /// Setup gives this before it starts; an installation itself goes wherever its places are.</summary>
-    Privileges,
 }
 
 /// <summary>What an installation gave.</summary>

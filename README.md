@@ -40,14 +40,14 @@ It is written from Inno Setup's public documentation and from how its installers
 - **Speaks 29 languages.**  English and Inno Setup's 28 official translations, right-to-left ones included.  A script can add a message file of its own.
 - **Compiles three ways.**  In the application, from a terminal with `mic.exe`, or from .NET code through the library.
 
-Not built yet: installing for all users, which needs administrator rights.  [Status](#status) has the details.
+An installer installs for the person who runs it or for all users, as its script has it.  [Status](#status) lists what is not built yet.
 
 ## What a script can use
 
 | | |
 |---|---|
 | Preprocessor | `#define`, `#ifndef` and `#endif`, `#include "file"`, `{#Name}` |
-| `[Setup]` | 36 directives, from `AppName` and `DefaultDirName` to `AppMutex`, `SetupIconFile` and the `VersionInfo` pair |
+| `[Setup]` | 37 directives, from `AppName` and `DefaultDirName` to `AppMutex`, `SetupIconFile` and the `VersionInfo` pair |
 | `[Files]` | `Source` with wildcards, `DestDir`, and the flags `ignoreversion`, `recursesubdirs` and `createallsubdirs` |
 | `[Icons]`, `[Registry]`, `[Run]` | Shortcuts; string values and keys under `HKCU` and `HKLM`; programs with `nowait`, `postinstall`, `skipifsilent` and a `Check` |
 | `[Tasks]` | Tick boxes under group headings, with `unchecked` |
@@ -161,7 +161,6 @@ multifariousInstaller is at version 0.1.0 and has no release yet.  It is built f
 
 Not built yet:
 
-- **Installing for all users.**  A script must have `PrivilegesRequired=lowest`.  Setup refuses to install from any other, with exit code 1.  `PrivilegesRequiredOverridesAllowed`, `/ALLUSERS` and `/CURRENTUSER` are read and change nothing.
 - **Checking `MinVersion` and `ArchitecturesAllowed`** when setup starts.  Both are read.
 - **Restarting Windows** at the end of an installation.
 - **A settings window** in the application, and interface languages other than English.

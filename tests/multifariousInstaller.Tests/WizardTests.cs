@@ -532,35 +532,6 @@ public class WizardTests
     // Starting and ending
 
     [Theory]
-    [InlineData("PrivilegesRequired=lowest", "", InstallRefusal.None)]
-    [InlineData("PrivilegesRequired=admin", "", InstallRefusal.Privileges)]
-    [InlineData("", "", InstallRefusal.Privileges)]
-    [InlineData("PrivilegesRequired=lowest", "[Code]\r\nfunction InitializeSetup: Boolean;\r\nbegin\r\n  Result := True;\r\nend;", InstallRefusal.None)]
-    [InlineData("PrivilegesRequired=admin", "[Code]\r\nfunction InitializeSetup: Boolean;\r\nbegin\r\n  Result := True;\r\nend;", InstallRefusal.Privileges)]
-    [InlineData("PrivilegesRequired=lowest", "[Run]\r\nFilename: \"{app}\\SampleNotes.exe\"; Check: WasRunning", InstallRefusal.None)]
-    public void SetupRefusesAScriptItCantInstallFromYet(string privileges, string rest, InstallRefusal expected)
-    {
-        var script = TestScript.Model($"""
-            [Setup]
-            AppName=Sample Notes
-            AppVersion=1.2.3
-            DefaultDirName=C:\Notes
-            ArchitecturesInstallIn64BitMode=x64compatible
-            {privileges}
-
-            {rest}
-            """);
-
-        Assert.Equal(expected, SetupStart.Refusal(script));
-    }
-
-    [Fact]
-    public void TheSample_IsNotRefused()
-    {
-        Assert.Equal(InstallRefusal.None, SetupStart.Refusal(Sample()));
-    }
-
-    [Theory]
     [InlineData(InstallOutcome.Installed, 0)]
     [InlineData(InstallOutcome.Refused, 1)]
     [InlineData(InstallOutcome.Failed, 4)]
@@ -663,7 +634,6 @@ public class WizardTests
             Assert.Equal(@"Example Works\Notes", new WizardChoices(package.Script, constants, earlier).GroupName);
             Assert.Equal([WizardPage.Welcome, WizardPage.SelectTasks, WizardPage.Ready, WizardPage.Installing, WizardPage.Finished],
                 WizardPages.For(package.Script, earlier));
-            Assert.Equal(InstallRefusal.None, SetupStart.Refusal(package.Script));
         }
     }
 }

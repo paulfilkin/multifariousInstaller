@@ -55,6 +55,20 @@ public static class Constants
     /// <exception cref="InvalidOperationException"><paramref name="values"/> has no value for a constant.</exception>
     public static string Expand(string text, IConstantValues values) => Walk(text, values, default, null, null);
 
+    /// <summary>Whether a text has a constant in it.  <c>{{</c> is a brace, not a constant.</summary>
+    public static bool HasConstant(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '{') continue;
+            if (i + 1 >= text.Length || text[i + 1] != '{') return true;
+
+            i++;
+        }
+
+        return false;
+    }
+
     /// <summary>Adds an error for each constant in the text that isn't supported or can't be read.</summary>
     /// <param name="uses">Takes each <c>{cm:Name}</c> in the text, for the check that every language has the message
     /// (TDD 4.5).</param>

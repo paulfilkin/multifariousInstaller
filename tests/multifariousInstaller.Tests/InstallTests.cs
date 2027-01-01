@@ -896,8 +896,10 @@ public class InstallTests
 
         Assert.Equal([new ProgramToRun(test.App(@"Program\SampleNotes.txt"), "Run SampleNotes.txt", NoWait: true),
             new ProgramToRun(test.App(@"Program\Setup.txt"), "Run Setup.txt", NoWait: false)], test.Started);
-        Assert.Equal([new ProgramToRun(test.App(@"Program\SampleNotes.txt"), "Launch Sample Notes", NoWait: true),
-            new ProgramToRun(test.App(@"Program\Readme.txt"), "Run Readme.txt", NoWait: false)], result.AfterInstall);
+        // Those marked postinstall run as the person who started setup, also when setup has administrator rights
+        // (TDD 5.4); the others run as setup does.
+        Assert.Equal([new ProgramToRun(test.App(@"Program\SampleNotes.txt"), "Launch Sample Notes", NoWait: true) { AsOriginalUser = true },
+            new ProgramToRun(test.App(@"Program\Readme.txt"), "Run Readme.txt", NoWait: false) { AsOriginalUser = true }], result.AfterInstall);
         Assert.Empty(test.Events.Notices);
         Assert.Equal(1, test.Places.AssociationNotices);
     }
@@ -911,6 +913,7 @@ public class InstallTests
 
         // It has no last page: the program offered there is run, unless it is marked skipifsilent.
         Assert.Equal(["Run SampleNotes.txt", "Run Setup.txt", "Run Readme.txt"], test.Started.Select(program => program.Description));
+        Assert.Equal([false, false, true], test.Started.Select(program => program.AsOriginalUser));
         Assert.Empty(result.AfterInstall);
     }
 

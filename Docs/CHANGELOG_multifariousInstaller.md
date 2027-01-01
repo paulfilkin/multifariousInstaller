@@ -2,6 +2,20 @@
 
 ## 0.1.0 - unreleased
 
+- An installer installs for all users: a script with `PrivilegesRequired=admin`, or with no `PrivilegesRequired`,
+  which is Inno Setup's default.  Setup started without administrator rights starts itself again with them, and
+  Windows asks the person to allow it; answered No, setup ends with exit code 2 and nothing changed.  The two setups
+  write one log.  A program ticked on the last page, and what a script's code starts with `ExecAsOriginalUser`, runs
+  as the person who started setup and not with those rights.  The uninstaller of such an installation asks for the
+  rights in the same way.  Before, setup refused any script that was not `PrivilegesRequired=lowest`.
+- `PrivilegesRequiredOverridesAllowed`: with `dialog`, setup asks who to install for, the script's own way first
+  and marked as recommended, and takes an earlier installation's way without asking; with `commandline` or `dialog`,
+  `/ALLUSERS` and `/CURRENTUSER` choose.  A silent installation is asked too unless it has `/SUPPRESSMSGBOXES`, as by
+  an installer Inno Setup made.  Cancel in the question ends setup with exit code 1.  `UsePreviousPrivileges` is
+  read, and a script that allows `dialog` with a constant in its `AppId` needs it set to `no`, or the compile stops.
+  Before, the directive and the switches were read and chose nothing.
+- `/CHECKPAGES` saves a picture of the question of who to install for, `01-installmode.png`, for a script that
+  allows `dialog`, and the pictures after it are numbered one higher.
 - An installer that is damaged, such as a download that was cut short, writes a log before it ends: with `/LOG`, and
   in the temporary folder when it is run silently without it.  Before, it was the one failure that left nothing to
   read.

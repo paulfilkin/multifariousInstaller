@@ -18,6 +18,19 @@ public sealed record SetupCommandLine
     /// the uninstaller and its folder.</summary>
     public const string StartedBySwitch = "STARTEDBY";
 
+    /// <summary><c>/ELEVATEDBY=name</c>, which setup gives the copy of itself it starts with administrator rights
+    /// (TDD 5.4): the name of the pipe the two talk over.  An uninstaller gives the one it starts that way the
+    /// number of its own process.  The program that has it asks for no rights again.</summary>
+    public const string ElevatedBySwitch = "ELEVATEDBY";
+
+    /// <summary>The switches setup and the uninstaller give a copy of themselves, each with its <c>/</c> and
+    /// <c>=</c>: a script's code is not given them among the command line's (<c>ParamCount</c>, <c>ParamStr</c>).</summary>
+    public static readonly IReadOnlyList<string> Own = ["/" + CopyOfSwitch + "=", "/" + StartedBySwitch + "=", "/" + ElevatedBySwitch + "="];
+
+    /// <summary>A command line without the switches in <see cref="Own"/>.</summary>
+    public static IReadOnlyList<string> WithoutOwn(IReadOnlyList<string> arguments) =>
+        [.. arguments.Where(argument => !Own.Any(mark => argument.StartsWith(mark, StringComparison.OrdinalIgnoreCase)))];
+
     /// <summary>The switches Inno Setup's help lists that are accepted and do nothing: the scripts have nothing for
     /// them to act on (TDD 6.1).</summary>
     public static readonly IReadOnlyList<string> Ignored =
@@ -90,11 +103,16 @@ public sealed record SetupCommandLine
     /// <summary><c>/RESTARTAPPLICATIONS</c> (true) or <c>/NORESTARTAPPLICATIONS</c> (false); null with neither.</summary>
     public bool? RestartApplications { get; init; }
 
-    /// <summary><c>/ALLUSERS</c>.  Setup installs for one person only yet (TDD 5.4).</summary>
+    /// <summary><c>/ALLUSERS</c>: install for everyone who uses the computer, where the script allows the choice
+    /// (<see cref="InstallMode"/>, TDD 5.4).</summary>
     public bool AllUsers { get; init; }
 
-    /// <summary><c>/CURRENTUSER</c>.</summary>
+    /// <summary><c>/CURRENTUSER</c>: install for the person running setup, where the script allows the choice.</summary>
     public bool CurrentUser { get; init; }
+
+    /// <summary>What started this program with administrator rights (<see cref="ElevatedBySwitch"/>); null for a
+    /// program started any other way.</summary>
+    public string? ElevatedBy => Parameters.TryGetValue(ElevatedBySwitch, out var by) && by.Length > 0 ? by : null;
 
     /// <summary>The uninstaller a copy in the temporary folder is a copy of; null for a program started any other
     /// way.</summary>

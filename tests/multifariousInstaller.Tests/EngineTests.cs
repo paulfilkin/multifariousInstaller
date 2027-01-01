@@ -336,6 +336,93 @@ public class EngineTests
     }
 
     /// <summary>
+    /// The question of who to install for (TDD 5.4), by <c>/CHECKPAGES</c>: the published engine makes it from the
+    /// sample <c>InstallMode.iss</c>, after the language dialog and before the wizard's pages, with the script's
+    /// own way first.  Nothing is installed, and Windows is asked for nothing.  With <c>MFI_PAGES</c> the pictures
+    /// are kept in a folder named <c>installmode-</c>, the language and the scale.
+    /// </summary>
+    [Theory]
+    [InlineData("en", 100, false)]
+    [InlineData("en", 150, false)]
+    [InlineData("nl", 100, false)]
+    [InlineData("ar", 100, true)]
+    [InlineData("ar", 150, true)]
+    public void ThePublishedEngine_MakesTheInstallModeQuestion_AndNamesItsButtons(string language, int scale, bool rightToLeft)
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Empty();
+        test.CopySample("InstallMode");
+        var result = test.Compile(test.Path("InstallMode.iss"), change: request => request with { Engine = engine! });
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+
+        var keep = Environment.GetEnvironmentVariable("MFI_PAGES");
+        var folder = string.IsNullOrWhiteSpace(keep) ? test.Path("Pages") : Path.Combine(keep, $"installmode-{language}-{scale}");
+
+        Assert.Equal(0, Run(result.Installer!, $"/CHECKPAGES=\"{folder}\" /LANG={language} /CHECKSCALE={scale}"));
+
+        // The language dialog, the question, then the pages, numbered in that order.
+        string[] pictures = ["00-language", "01-installmode", "02-welcome", "03-selectdir", "04-selectprogramgroup", "05-selecttasks", "06-ready", "07-preparing", "08-installing", "09-finished", "10-silent"];
+        foreach (var picture in pictures)
+        {
+            var bytes = File.ReadAllBytes(Path.Combine(folder, picture + ".png"));
+            Assert.Equal<byte>([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], bytes[..8]);
+        }
+
+        var list = File.ReadAllText(Path.Combine(folder, "pages.txt"));
+        Assert.Contains("Controls a person can reach that have no name: 0", list);
+        Assert.DoesNotContain("NO NAME", list);
+        Assert.Contains($"Language: {language}" + (rightToLeft ? ", right to left" : ""), list);
+        foreach (var picture in pictures) Assert.Contains($"== {picture}.png", list);
+
+        if (language != "en") return;
+
+        // In English, the texts: the recommended way first, which is the script's own, then the other, then Cancel,
+        // in the order Tab takes.
+        Assert.Contains(string.Join(Environment.NewLine,
+            "== 01-installmode.png",
+            "Window \"Select Setup Install Mode\"",
+            "  Text          \"Select install mode\"",
+            "  Text          \"Sample Notes can be installed for you only, or for all users (requires administrative privileges).\"",
+            "  Button        \"Install for me only (recommended)\"  key M  tab stop",
+            "  Button        \"Install for all users\"  key A  tab stop",
+            "  Button        \"Cancel\"  tab stop"), list);
+    }
+
+    /// <summary>
+    /// A script that installs for all users (TDD 5.4), by <c>/CHECKPAGES</c>: the published engine makes the pages
+    /// of the sample <c>AllUsers.iss</c> with everyone's folders, and no question.  <c>/CHECKPAGES</c> installs
+    /// nothing and asks Windows for no rights; no test installs from this script, since that takes a person's
+    /// answer to Windows.
+    /// </summary>
+    [Fact]
+    public void ThePublishedEngine_MakesAnAllUsersScriptsPages_WithEveryonesFolders()
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Empty();
+        test.CopySample("AllUsers");
+        var result = test.Compile(test.Path("AllUsers.iss"), change: request => request with { Engine = engine! });
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+
+        var keep = Environment.GetEnvironmentVariable("MFI_PAGES");
+        var folder = string.IsNullOrWhiteSpace(keep) ? test.Path("Pages") : Path.Combine(keep, "allusers-en-100");
+
+        Assert.Equal(0, Run(result.Installer!, $"/CHECKPAGES=\"{folder}\" /LANG=en /CHECKSCALE=100"));
+
+        var list = File.ReadAllText(Path.Combine(folder, "pages.txt"));
+        Assert.Contains("Controls a person can reach that have no name: 0", list);
+        Assert.DoesNotContain("installmode", list);
+        Assert.Contains("== 01-welcome.png", list);
+        Assert.Contains($"holds \"{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Sample Notes All Users")}\"", list);
+        Assert.Contains("\"Open Notepad\"", list);
+    }
+
+    /// <summary>
     /// The published engine installs silently (TDD 6): a script of the test's own, with no shortcuts and no
     /// programs to run, into the test's folder with <c>/DIR</c>, with its registry values under the tests' own key.
     /// This one is a real installation: its uninstall entry is in the registry of whoever runs the test, under an

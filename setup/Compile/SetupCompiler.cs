@@ -3,6 +3,7 @@ using MultifariousInstaller.Setup.Code;
 using MultifariousInstaller.Setup.Messages;
 using MultifariousInstaller.Setup.Package;
 using MultifariousInstaller.Setup.Script;
+using MultifariousInstaller.Setup.Wizard;
 
 namespace MultifariousInstaller.Setup.Compile;
 
@@ -80,6 +81,14 @@ public static class SetupCompiler
         // Without it Inno Setup installs in 32-bit mode: the 32-bit Program Files and the 32-bit view of the registry.
         // The setup engine is a 64-bit program and installs in 64-bit mode only (TDD 4.3).
         if (script.Directive("ArchitecturesInstallIn64BitMode") is null) errors.Add(ScriptErrors.InstallModeNotSupported(script.File));
+
+        // Setup looks for an earlier installation by the application's id before it asks who to install for, and
+        // an id with a constant in it is not known that early (TDD 5.4).  Inno Setup's compiler stops here too.
+        if (script.Setup.TryGetValue("AppId", out var id) && Constants.HasConstant(id.Value) &&
+            InstallMode.AllowsQuestion(script) && InstallMode.UsesEarlier(script))
+        {
+            errors.Add(ScriptErrors.PreviousPrivilegesWithConstants(id.Origin));
+        }
 
         // The script's [Code] (TDD 4.6): everything wrong with it, and each {cm:Name} it asks for in a text of its
         // own, which every language needs as it needs the script's.

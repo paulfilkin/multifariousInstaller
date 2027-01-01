@@ -65,6 +65,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     // Preparing to Install (TDD 6.3): what finds the running programs, what the script and the command line have
     // setup do about them, the ones found, the names the page lists, and what is chosen on it.
     private readonly IProgramCloser? programs;
+    private readonly Func<ProgramToRun, ProgramStart>? start;
     private readonly ClosingChoice closing;
     private ProgramsToClose? found;
     private IReadOnlyList<string> running = [];
@@ -92,10 +93,13 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     /// wizard's choices, and passed to the installation.  Left out, no code is run.</param>
     /// <param name="programs">What finds the running programs that use the installation's files, closes them and
     /// starts them again (TDD 6.3).  Left out, none is looked for.</param>
+    /// <param name="start">Starts a <c>[Run]</c> program, the ones ticked on the last page too
+    /// (<see cref="InstallRequest.Start"/>).  Left out, the installation's own way.</param>
     public WizardWindow(InstallerPackage package, IInstallPlaces places, Language language, PreviousInstallation? previous,
         SetupCommandLine line, string setupProgram, SetupLog? log = null, IReadOnlyList<WizardPage>? pages = null, int? scale = null,
-        SetupCode? code = null, IProgramCloser? programs = null)
+        SetupCode? code = null, IProgramCloser? programs = null, Func<ProgramToRun, ProgramStart>? start = null)
     {
+        this.start = start;
         this.package = package;
         this.places = places;
         this.language = language;
@@ -693,8 +697,11 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
     }
 
     /// <summary>The installation the wizard's choices ask for.</summary>
-    private InstallRequest Asked() =>
-        choices.Request(package, places, language, setupProgram, line.Parameters) with { Log = log.Line, Code = code };
+    private InstallRequest Asked()
+    {
+        var asked = choices.Request(package, places, language, setupProgram, line.Parameters) with { Log = log.Line, Code = code };
+        return start is null ? asked : asked with { Start = start };
+    }
 
     /// <summary>Runs an installation on a thread of its own, which tells the window when it has ended.</summary>
     private void Start(Func<IInstallEvents, CancellationToken, InstallResult> installation)
@@ -810,7 +817,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
                 return;
 
             case InstallOutcome.Refused:
-                Box(EngineTexts.Refusal(ended.Refusal), Win32.MbIconError);
+                Box(EngineTexts.CannotInstall, Win32.MbIconError);
                 break;
 
             case InstallOutcome.Failed:
@@ -841,7 +848,7 @@ internal sealed unsafe class WizardWindow : IWindowProcedure, IInstallEvents
                 continue;
             }
 
-            var started = Installer.Start(afterInstall[i]).Started;
+            var started = (start ?? Installer.Start)(afterInstall[i]).Started;
             log.Line(started ? $"Started from the last page: {afterInstall[i].Filename}" : $"Could not start {afterInstall[i].Filename}");
             if (!started) Box(texts.Message("ErrorExecutingProgram", afterInstall[i].Filename), Win32.MbIconWarning);
         }
