@@ -1,12 +1,9 @@
-using MultifariousInstaller.Setup.Install;
-
 namespace MultifariousInstaller.Engine;
 
 /// <summary>
 /// The engine's own texts, in English.  Everything else it shows comes from the installer's message files.  These
-/// are what it reports when it has no installer's data or record to take a text from, the lists of setup's switches
-/// and the uninstaller's, and why it won't install from an installer yet: each of those goes when the part it names
-/// is built (TDD 5.1), and its text with it.
+/// are what it reports when it has no installer's data or record to take a text from, and the lists of setup's
+/// switches and the uninstaller's (TDD 5).
 /// </summary>
 internal static class EngineTexts
 {
@@ -42,7 +39,9 @@ internal static class EngineTexts
         "Start the closed programs again afterwards, or start none.\r\n\r\n" +
         "/LOGCLOSEAPPLICATIONS\r\n" +
         "List in the log each file looked at for a program using it.\r\n\r\n" +
-        "/NORESTART, /RESTARTEXITCODE=number, /SP-, /ALLUSERS, /CURRENTUSER\r\n" +
+        "/ALLUSERS, /CURRENTUSER\r\n" +
+        "Install for everyone who uses this computer, or for you only, where the installer allows the choice.\r\n\r\n" +
+        "/NORESTART, /RESTARTEXITCODE=number, /SP-\r\n" +
         "Accepted. This version of setup has nothing for them to change.\r\n\r\n" +
         "/HELP, /?\r\n" +
         "Show this list.";
@@ -70,12 +69,6 @@ internal static class EngineTexts
         "The record of this installation is missing or damaged, so it can't be uninstalled. " +
         "To remove the application, delete its folder and its shortcuts.";
 
-    /// <summary>Why setup won't install from an installer yet.</summary>
-    public static string Refusal(InstallRefusal refusal) => refusal switch
-    {
-        InstallRefusal.Privileges =>
-            "This installer installs for all users, which needs administrator rights. " +
-            "This version of setup can't ask for them yet.",
-        _ => "Setup can't install from this installer.",
-    };
+    /// <summary>An installation that was asked for without what it needs, which setup always gives.</summary>
+    public const string CannotInstall = "Setup can't install from this installer.";
 }

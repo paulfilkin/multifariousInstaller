@@ -34,6 +34,7 @@ SolidCompression=yes
 UninstallDisplayIcon={app}\SampleNotes.exe
 UninstallDisplayName=Sample Notes
 UsePreviousAppDir=no
+UsePreviousPrivileges=no
 VersionInfoDescription=Sample Notes setup
 VersionInfoVersion=1.2.3.0
 WizardStyle=modern

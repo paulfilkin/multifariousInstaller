@@ -10,12 +10,14 @@ namespace MultifariousInstaller.Engine;
 /// <summary>
 /// The setup engine's start (TDD 5).  The compiler makes an installer by adding the installer's data to the end of a
 /// copy of this program.  At every start the program looks for that data in its own file and checks all of it
-/// (TDD 7.2).  With good data it chooses setup's language, asking where the script calls for it, and shows the
-/// wizard (TDD 5.1), which installs; with <c>/SILENT</c> or <c>/VERYSILENT</c> it installs with no wizard (TDD 6.2).
-/// With no data, with data that is damaged, or with an installer it can't install from yet, it reports why, in its
-/// log too (TDD 6.5), and ends with Setup's exit code for failing to start (TDD 6.4).  A script's <c>[Code]</c> is told of setup's start once
-/// the language is chosen, which is after the language dialog where there is one, and of its end however it ends
-/// (TDD 4.6).  With no data and an installation's record beside it, it is that installation's uninstaller (TDD 5.3).
+/// (TDD 7.2).  With good data it chooses who the installation is for and setup's language, asking each where the
+/// script calls for it, and shows the wizard (TDD 5.1), which installs; with <c>/SILENT</c> or <c>/VERYSILENT</c> it
+/// installs with no wizard (TDD 6.2).  An installation for all users needs administrator rights, and a setup
+/// without them starts itself again with them (TDD 5.4).  With no data, or with data that is damaged, it reports
+/// why, in its log too (TDD 6.5), and ends with Setup's exit code for failing to start (TDD 6.4).  A script's
+/// <c>[Code]</c> is told of setup's start once all that is chosen, in the setup that installs, and of its end
+/// however it ends (TDD 4.6).  With no data and an installation's record beside it, it is that installation's
+/// uninstaller (TDD 5.3).
 /// </summary>
 internal static class Program
 {
@@ -53,20 +55,44 @@ internal static class Program
             if (line.CheckPages is not null) return PagePictures.Run(package, line, program);
 
             var data = package;
-            return Logged(line, program, log => Install(data, line, program, log));
+            if (line.ElevatedBy is { } by) return Elevated(data, line, program, by);
+
+            return Logged(line, program, log => Install(data, line, program, log, original: null));
         }
+    }
+
+    /// <summary>
+    /// The second of two setups (TDD 5.4): the one a setup without administrator rights started with them, to
+    /// install for all users.  It goes on with the first one's log, in the language chosen there, and asks
+    /// nothing that was asked there.  One that can't reach the first has neither, and ends.
+    /// </summary>
+    private static int Elevated(InstallerPackage package, SetupCommandLine line, string program, string by)
+    {
+        using var original = Elevation.Join(by);
+        if (original is not null)
+        {
+            return Logged(line, program, log => Install(package, line, program, log, original), () => SetupLog.Continue(original.HandOver.Log));
+        }
+
+        // The file the command line names is the first setup's log too, so it is added to and not begun again.
+        return Logged(line, program, log =>
+        {
+            log.Line("The setup that started this one with administrator rights can't be reached, so setup ends");
+            return SetupExit.NotStarted;
+        }, line.LogFile is { } file ? () => SetupLog.Continue(new LogHandOver(file, [], Keeps: false)) : null);
     }
 
     /// <summary>Setup itself, with its log round it (TDD 6.5): the log's first lines, the installation, the exit
     /// code.  A log that can't be made ends setup before anything else, as it does an installer Inno Setup made.
     /// What ends setup for its data, none or damaged, has the same log round it.</summary>
-    private static int Logged(SetupCommandLine line, string program, Func<SetupLog, int> setup)
+    /// <param name="open">Opens the log; left out, the one the command line calls for.</param>
+    private static int Logged(SetupCommandLine line, string program, Func<SetupLog, int> setup, Func<SetupLog>? open = null)
     {
         var temporary = Path.GetTempPath();
         SetupLog log;
         try
         {
-            log = SetupStart.OpenLog(line, temporary, SetupLog.Setup);
+            log = open is null ? SetupStart.OpenLog(line, temporary, SetupLog.Setup) : open();
         }
         catch (IOException error)
         {
@@ -81,16 +107,16 @@ internal static class Program
         }
     }
 
-    /// <summary>What stops setup before anything is shown, the language, a running copy of the program, then the
-    /// wizard or a silent installation.</summary>
-    private static int Install(InstallerPackage package, SetupCommandLine line, string program, SetupLog log)
+    /// <summary>
+    /// Who the installation is for and its language, with administrator rights asked for where that needs them
+    /// (TDD 5.4); then a running copy of the program, and the wizard or a silent installation.  The script's code is
+    /// told of setup's start after all that is chosen, so it runs once, in the setup that installs.
+    /// </summary>
+    /// <param name="original">The setup that started this one with administrator rights, which chose the language
+    /// and who to install for; null for a setup a person started.</param>
+    private static int Install(InstallerPackage package, SetupCommandLine line, string program, SetupLog log, OriginalSetup? original)
     {
         var script = package.Script;
-        if (SetupStart.Refusal(script) is var refusal and not InstallRefusal.None)
-        {
-            log.Line($"Setup won't install from this installer: {refusal}");
-            return Stop(line, Application(package) + "\r\n\r\n" + EngineTexts.Refusal(refusal));
-        }
 
         // A very silent installation makes no window.
         if (!line.VerySilent && !Windows.Register()) return Stop(line, EngineTexts.CannotStart);
@@ -98,30 +124,39 @@ internal static class Program
         // What earlier uninstallers left in the temporary folder: a program can't delete its own file (TDD 5.3).
         Uninstaller.ClearCopies(Path.GetTempPath());
 
-        using var places = new WindowsPlaces(allUsers: false, program);
+        bool allUsers;
+        Language language;
+        if (original is null)
+        {
+            if (Chosen(package, line, program, log, out allUsers, out language) is { } ended) return ended;
+        }
+        else
+        {
+            allUsers = true;
+            language = package.Languages.FirstOrDefault(each => each.Name.Equals(original.HandOver.Language, StringComparison.OrdinalIgnoreCase))
+                       ?? package.Languages[0];
+            log.Line($"Install mode: {InstallMode.Described(allUsers)}, as the setup that started this one chose");
+            log.Line($"Language: {language.Name}");
+
+            // Windows gave none: its question about them is turned off, and this account has none of its own.
+            if (!Environment.IsPrivilegedProcess) return Elevation.NoRights(line, language, log);
+        }
+
+        using var places = new WindowsPlaces(allUsers, program);
 
         // An application's id is the same in every language, so any language finds the installation before this one.
         var appId = UninstallEntry.AppId(script, new SetupConstants(places, package.Languages[0], line.Parameters));
         var previous = UninstallEntry.Read(places, appId);
 
-        // A silent installation asks nothing: it takes the language the dialog would have started on.
-        var choice = SetupLanguage.Choose(script, package.Languages, line.Language, previous?.Language, Win32.GetUserDefaultUILanguage());
-        var language = choice.Language;
-        if (choice.Ask && !line.Silent)
+        // The programs that run as the person who started setup, which a setup with administrator rights has the
+        // setup that started it start: a [Run] entry marked postinstall, and the code's ExecAsOriginalUser.
+        Func<ProgramToRun, ProgramStart>? start = original is null ? null : run =>
         {
-            var dialog = new LanguageDialog(choice.DialogLanguage, package.Languages, choice.Language);
-            var chosen = dialog.Ask();
-            dialog.Close();
-            if (chosen is null)
-            {
-                log.Line("Cancelled in the language dialog");
-                return SetupExit.CancelledBefore;
-            }
+            if (!run.AsOriginalUser) return Installer.Start(run);
 
-            language = chosen;
-        }
-
-        log.Line($"Language: {language.Name}");
+            log.Line($"Asking the setup that started this one to start {run.Filename}, as the person who started it");
+            return original.Start(run);
+        };
 
         // The script's code (TDD 4.6).  The compiler makes no installer from code with an error in it.
         var boxes = new CodeBoxes(language.Message("SetupAppTitle"), SilentUi.Reading(language));
@@ -129,6 +164,7 @@ internal static class Program
         try
         {
             code = SetupStart.Code(script, places, language, line, program, log, boxes.Ask, line.SuppressMessageBoxes ? null : boxes.Failure);
+            if (code is not null && original is not null) code.Host.ExecAsOriginalUser = original.Exec;
         }
         catch (InvalidDataException error)
         {
@@ -157,11 +193,11 @@ internal static class Program
             using var programs = new RestartManager();
             if (line.Silent)
             {
-                return SilentSetup.Run(new SilentInstallation(package, places, language, previous, line, program) { Code = code, Programs = programs },
+                return SilentSetup.Run(new SilentInstallation(package, places, language, previous, line, program) { Code = code, Programs = programs, Start = start },
                     new SilentUi(package, places, language, previous, line, program, log, boxes), log);
             }
 
-            var wizard = new WizardWindow(package, places, language, previous, line, program, log, code: code, programs: programs);
+            var wizard = new WizardWindow(package, places, language, previous, line, program, log, code: code, programs: programs, start: start);
             boxes.Owner = wizard.Window;
             return wizard.Run();
         }
@@ -171,6 +207,70 @@ internal static class Program
             boxes.Owner = 0;
             code?.DeinitializeSetup();
         }
+    }
+
+    /// <summary>
+    /// What a setup a person started chooses before it installs (TDD 5.4), in this order: who the installation is
+    /// for, from the script, the command line and an earlier installation (<see cref="InstallMode"/>); the language,
+    /// asked for where the script calls for it; who the installation is for, asked where the script has it asked,
+    /// in that language.  An installation for all users by a setup without administrator rights is then made by a
+    /// copy of it started with them, and this setup ends with that one's exit code.
+    /// </summary>
+    /// <returns>Setup's exit code when it ends here; null when it goes on to install.</returns>
+    private static int? Chosen(InstallerPackage package, SetupCommandLine line, string program, SetupLog log, out bool allUsers, out Language language)
+    {
+        var script = package.Script;
+        language = package.Languages[0];
+
+        // An earlier installation is looked for under both roots, by the application's id.
+        using var looking = new WindowsPlaces(allUsers: false, program);
+        var appId = UninstallEntry.AppId(script, new SetupConstants(looking, package.Languages[0], line.Parameters));
+        var mode = InstallMode.Choose(script, line, everyone => UninstallEntry.Read(looking, appId, everyone) is not null);
+        foreach (var text in mode.Log) log.Line(text);
+        allUsers = mode.AllUsers;
+
+        // A silent installation asks nothing about the language: it takes the one the dialog would have started on,
+        // which is the earlier installation's where there is one.
+        var earlier = UninstallEntry.Read(looking, appId, allUsers);
+        var choice = SetupLanguage.Choose(script, package.Languages, line.Language, earlier?.Language, Win32.GetUserDefaultUILanguage());
+        language = choice.Language;
+        if (choice.Ask && !line.Silent)
+        {
+            var dialog = new LanguageDialog(choice.DialogLanguage, package.Languages, choice.Language);
+            var chosen = dialog.Ask();
+            dialog.Close();
+            if (chosen is null)
+            {
+                log.Line("Cancelled in the language dialog");
+                return SetupExit.CancelledBefore;
+            }
+
+            language = chosen;
+        }
+
+        log.Line($"Language: {language.Name}");
+
+        // The question is asked of a silent installation too, as an installer Inno Setup made asks it (checked 1
+        // January 2027), so a very silent one makes a window for it after all.
+        if (mode.Ask)
+        {
+            if (!Windows.Register()) return Stop(line, EngineTexts.CannotStart);
+
+            var name = new WizardTexts(script, language, new SetupConstants(looking, language, line.Parameters)).AppName;
+            var question = new InstallModeDialog(language, name, mode.AllUsers, elevates: !Environment.IsPrivilegedProcess);
+            var answer = question.Ask();
+            question.Close();
+            if (answer is null)
+            {
+                log.Line("Cancelled in the install mode question");
+                return SetupExit.NotStarted;
+            }
+
+            allUsers = answer.Value;
+            log.Line($"Answered: {InstallMode.Described(allUsers)}");
+        }
+
+        return allUsers && !Environment.IsPrivilegedProcess ? Elevation.Setup(program, line, language, log) : null;
     }
 
     /// <summary><c>/HELP</c> and <c>/?</c>: setup's switches, in English, and exit code 0 (TDD 6.1).</summary>
@@ -223,9 +323,4 @@ internal static class Program
             return PackageState.Damaged;
         }
     }
-
-    /// <summary>The application's name and version as the script has them.</summary>
-    private static string Application(InstallerPackage package) =>
-        package.Script.Directive("AppVerName")
-        ?? $"{package.Script.Directive("AppName")} {package.Script.Directive("AppVersion")}".Trim();
 }

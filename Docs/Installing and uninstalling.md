@@ -6,10 +6,30 @@ The switches and exit codes are Inno Setup's, so a command line or a deployment 
 
 ## What it installs for
 
-An installer made here installs for the person who runs it: into their own Programs folder, their Start menu and `HKCU`, with no elevation.
+An installer installs one of two ways, and its script decides which:
 
-- **Installing for all users is not built yet.**  Setup refuses a script that is not `PrivilegesRequired=lowest`, names the application and the reason, and ends with exit code 1.
-- **A deployment tool must run the installer as the user.**  Run elevated or as SYSTEM, it installs into that account's profile.  In Intune, set the install behaviour to User.  The log's first lines name the account, and a later one the folder it installs into, so a wrong context shows at once.
+- **For the person who runs it** (`PrivilegesRequired=lowest`): into their own Programs folder, their Start menu and `HKCU`, with no elevation.
+- **For all users** (`PrivilegesRequired=admin`, or a script without the line): into Program Files, everyone's Start menu and `HKLM`.  That takes administrator rights.  Setup started without them starts itself again with them, and Windows asks the person to allow it.
+
+A script can let the choice be changed (`PrivilegesRequiredOverridesAllowed`):
+
+- **With `dialog`**, setup asks who to install for, after the language dialog: two buttons, the script's own way first and marked as recommended, and Cancel.  It asks nothing when the application is already installed, and takes the way that installation was made.
+- **With `commandline` or `dialog`**, `/ALLUSERS` and `/CURRENTUSER` choose, and nothing is asked.
+
+What happens with administrator rights:
+
+- **Windows' question answered No** ends setup with exit code 2 and nothing changed.  What an installer Inno Setup made gives there has not been checked.
+- **A program ticked on the last page** starts as the person who ran setup, without the rights Windows gave setup.  So does what a script's code starts with `ExecAsOriginalUser`.  A `[Run]` program without `postinstall` runs with setup's rights.
+- **The log is one file**, with the lines of the setup the person started and then those of the one that installs.
+- **The uninstaller** of an installation for all users needs the rights too, and has Windows ask in the same way.  Answered No, it removes nothing and ends with exit code 2.
+
+For a deployment tool:
+
+- **An installer for one person must be run as that person.**  Run elevated or as SYSTEM, it installs into that account's profile.  In Intune, set the install behaviour to User.
+- **An installer for all users must be run with administrator rights**, as SYSTEM or elevated.  Without them Windows asks, and no switch answers for a person who isn't there.
+- **Where a script allows `dialog`**, give `/ALLUSERS` or `/CURRENTUSER`, or `/SUPPRESSMSGBOXES`, which takes the recommended choice.  A silent installation is asked the question otherwise, as it is by an installer Inno Setup made.
+
+The log's first lines name the account and whether it is elevated, a later one who the installation is for, and another the folder it installs into, so a wrong context shows at once.
 
 ## The wizard
 
@@ -20,6 +40,7 @@ An installer made here installs for the person who runs it: into their own Progr
 | Page | Shown |
 |---|---|
 | The language dialog | When the installer has more than one language, and the script's `ShowLanguageDialog` calls for it |
+| The question of who to install for | When the script allows `dialog`, unless a switch answers it or the application is already installed.  See [What it installs for](#what-it-installs-for) |
 | Welcome | Only with `DisableWelcomePage=no` |
 | Select Destination Location | Unless `DisableDirPage=yes`.  With `auto`, the default, not over an earlier installation, unless the script has `UsePreviousAppDir=no` |
 | Select Start Menu Folder | When the script has shortcuts, unless `DisableProgramGroupPage=yes`.  With `auto`, the default, not over an earlier installation that recorded one |
@@ -54,6 +75,7 @@ Switches start with `/` and are not case-sensitive.
 | `/LANG=name` | The language, by its name in the script's `[Languages]` |
 | `/LOG`, `/LOG="file"` | Writes a log, in the temporary folder or to the file named |
 | `/NOCANCEL` | The installation can't be cancelled once it has begun |
+| `/ALLUSERS`, `/CURRENTUSER` | Install for all users, or for the person running setup, where the script allows `commandline` or `dialog`.  Passed over, with a line in the log, where it allows neither |
 | `/CLOSEAPPLICATIONS`, `/NOCLOSEAPPLICATIONS` | Close the running programs that use the files to be installed, or leave them running, whatever the script's `CloseApplications` |
 | `/FORCECLOSEAPPLICATIONS`, `/NOFORCECLOSEAPPLICATIONS` | Close a program that doesn't close when asked, or don't, whatever the script has |
 | `/RESTARTAPPLICATIONS`, `/NORESTARTAPPLICATIONS` | Start the closed programs again afterwards, which setup does without either, or start none |
@@ -68,7 +90,6 @@ Accepted, with nothing for them to change yet:
 | Switch | Why |
 |---|---|
 | `/NORESTART`, `/RESTARTEXITCODE=n` | Nothing restarts Windows |
-| `/ALLUSERS`, `/CURRENTUSER` | Installing for all users is not built yet |
 | `/SP-` | There is no opening question to turn off |
 | `/LOADINF`, `/SAVEINF`, `/TYPE`, `/COMPONENTS`, `/PASSWORD`, `/NOSTYLE`, `/REDIRECTIONGUARD`, `/NOREDIRECTIONGUARD` | The scripts have nothing for them to act on |
 
@@ -81,6 +102,7 @@ SampleNotesSetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="C:\Logs\Samp
 ```
 
 - It shows no wizard and no language dialog.  `/SILENT` shows the Installing page alone; `/VERYSILENT` shows no window.
+- It is still asked who to install for, where the script allows `dialog`, unless the command line has `/SUPPRESSMSGBOXES`, `/ALLUSERS` or `/CURRENTUSER`, or the application is already installed.  Windows' own question about administrator rights is not setup's to silence.
 - It takes what a person would get by pressing Next on every page: the earlier installation's folder and tasks on an upgrade, the script's defaults otherwise, then the switches.
 - `[Run]` entries marked `skipifsilent` are skipped.  The others run, and that includes a `postinstall` entry without `skipifsilent`, since there is no last page to offer it on.
 - The script's `[Code]` is told of each page a wizard would show, so code that ticks tasks on the tasks page does it here too.
@@ -99,7 +121,7 @@ Where a wizard would stop and ask:
 | A file can't be replaced, or is read-only | Windows' Abort, Retry and Ignore box | Abort: the installation is undone, exit code 5 |
 | A `[Run]` program can't be started | A message, and the installation stands | No message |
 | The installation fails | The error, then exit code 4 | Exit code 4 |
-| Setup won't install from the installer, or can't start | The reason, then exit code 1 | Exit code 1 |
+| Setup can't start, or can't get the administrator rights an installation for all users needs | The reason, then exit code 1 | Exit code 1 |
 | The program is running (`AppMutex`) | The question, below | Exit code 1 |
 | The script's `InitializeSetup` gives False | Exit code 1, and nothing is shown | The same |
 
@@ -136,8 +158,8 @@ A program left running goes on running the version it started from until it is c
 | Code | Meaning |
 |---|---|
 | 0 | Installed |
-| 1 | Setup could not start: the installer is damaged, setup won't install from it, the log can't be made, the folder or the Start menu folder's name can't be used in a silent installation, `InitializeSetup` gave False, or the program is running and was not closed |
-| 2 | Cancelled in the language dialog, or in the wizard before installing began; No to the question about room on the drive in a silent installation |
+| 1 | Setup could not start: the installer is damaged, the log can't be made, Cancel in the question of who to install for, administrator rights that an installation for all users can't get, the folder or the Start menu folder's name can't be used in a silent installation, `InitializeSetup` gave False, or the program is running and was not closed |
+| 2 | Cancelled in the language dialog, or in the wizard before installing began; No to the question about room on the drive in a silent installation; No to Windows' question about administrator rights |
 | 3 | The script's code failed as installing began.  Nothing was installed |
 | 4 | A failure while installing.  What was installed is undone |
 | 5 | Cancelled while installing, or Abort chosen for a file that could not be replaced or a program that could not be closed.  What was installed is undone |
@@ -152,7 +174,7 @@ Any code but 0 means setup did not finish.  Treat a code you don't know that way
 
 - It is UTF-8, one thing to a line with the time before it, written as it happens.  A run that is stopped leaves what it had done.
 - Its lines are English, whatever setup's language.  An error's own text inside a line is in setup's language, or Windows'.
-- It has the program and its switches, the account and whether it is elevated, Windows' version, the language, the folder, the Start menu folder and the tasks, each file written, replaced or left, each shortcut and registry entry made or left out and why, each program run with its exit code, every event of the script's `[Code]` with what it gave, and last the exit code.
+- It has the program and its switches, the account and whether it is elevated, Windows' version, who the installation is for and why, the language, the folder, the Start menu folder and the tasks, each file written, replaced or left, each shortcut and registry entry made or left out and why, each program run with its exit code, every event of the script's `[Code]` with what it gave, and last the exit code.
 - A password on the command line is written as `***`.
 - **Without `/LOG`**, a silent installation that ends with any exit code but 0 still writes its log to the temporary folder, so a failed deployment leaves one.  An installer that is damaged, such as a download that was cut short, writes its log too, with a line for why setup can't start.
 - **A log that can't be made** ends setup with exit code 1 before anything else.
@@ -180,8 +202,8 @@ An uninstaller Inno Setup made has no `/HELP`: it passes the switch over and uni
 | Code | Meaning |
 |---|---|
 | 0 | Uninstalled.  A file that could not be deleted doesn't change it.  Also what `/HELP` ends with, nothing removed |
-| 1 | Nothing was removed: the installation's record is missing or damaged, the log can't be made, the script's `InitializeUninstall` gave False, the script's code failed before anything was removed, or the program is running and was not closed (`AppMutex`) |
-| 2 | The person answered No to the question.  An uninstaller Inno Setup 6.5.4 made gives 1 for this |
+| 1 | Nothing was removed: the installation's record is missing or damaged, the log can't be made, the script's `InitializeUninstall` gave False, the script's code failed before anything was removed, the program is running and was not closed (`AppMutex`), or the installation is for all users and the uninstaller can't get administrator rights |
+| 2 | The person answered No to the question, or to Windows' question about administrator rights.  An uninstaller Inno Setup 6.5.4 made gives 1 for a No to its own question |
 
 - **What it removes** is what the installation's record lists: the files and shortcuts that were installed, the registry keys and values the script marked with an `uninsdelete` flag, the script's `[UninstallDelete]` entries, and the folders, each only when it is empty.  A registry entry with no such flag is installed and stays.
 - **What stays** is anything a person put in the installation folder, and the folder with it.  A file that is in use or read-only is left, and the closing message then reports that not everything was removed.
@@ -204,6 +226,5 @@ Going back is possible and leaves more behind.  An installer Inno Setup made, ru
 
 ## Not built yet
 
-- Installing for all users, with elevation, `PrivilegesRequiredOverridesAllowed`, `/ALLUSERS` and `/CURRENTUSER`.
 - Restarting Windows at the end of an installation, with `/NORESTART` and `/RESTARTEXITCODE`.
 - Checking `MinVersion` and `ArchitecturesAllowed` when setup starts.

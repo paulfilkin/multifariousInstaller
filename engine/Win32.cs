@@ -88,7 +88,7 @@ internal static unsafe partial class Win32
     public const uint WmControlColourStatic = 0x0138, WmControlColourButton = 0x0135, WmDpiChanged = 0x02E0, WmSettingChange = 0x001A;
     public const uint WmApp = 0x8000, DmGetDefaultId = 0x0400, DmSetDefaultId = 0x0401, WmNextDialogControl = 0x0028;
     public const uint WmQueryEndSession = 0x0011, WmEndSession = 0x0016, WmTimer = 0x0113;
-    public const uint BmGetCheck = 0x00F0, BmSetCheck = 0x00F1, BmSetStyle = 0x00F4;
+    public const uint BmGetCheck = 0x00F0, BmSetCheck = 0x00F1, BmSetStyle = 0x00F4, BcmSetShield = 0x160C;
     public const uint CbAddString = 0x0143, CbGetCurSel = 0x0147, CbSetCurSel = 0x014E;
     public const uint PbmSetRange32 = 0x0406, PbmSetPos = 0x0402;
     public const uint EmSetSel = 0x00B1, StmSetIcon = 0x0170;

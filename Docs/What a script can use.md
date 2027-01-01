@@ -67,7 +67,7 @@ Not supported: expressions, functions, `#if`, `#ifdef`, `#ifexist`, `#ifnexist`,
 | The application | `AppId`, `AppName`, `AppVersion`, `AppVerName`, `AppPublisher`, `AppPublisherURL`, `AppSupportURL`, `AppUpdatesURL`, `AppComments`, `AppCopyright` |
 | Where it goes | `DefaultDirName`, `DefaultGroupName`, `UsePreviousAppDir`, `AllowNoIcons` |
 | The wizard | `DisableWelcomePage`, `DisableDirPage`, `DisableProgramGroupPage`, `ShowLanguageDialog`, `WizardStyle` |
-| The installation | `PrivilegesRequired`, `PrivilegesRequiredOverridesAllowed`, `ArchitecturesAllowed`, `ArchitecturesInstallIn64BitMode`, `MinVersion`, `AppMutex`, `CloseApplications`, `ChangesAssociations` |
+| The installation | `PrivilegesRequired`, `PrivilegesRequiredOverridesAllowed`, `UsePreviousPrivileges`, `ArchitecturesAllowed`, `ArchitecturesInstallIn64BitMode`, `MinVersion`, `AppMutex`, `CloseApplications`, `ChangesAssociations` |
 | Windows' list of installed apps | `UninstallDisplayName`, `UninstallDisplayIcon` |
 | The setup exe | `OutputDir`, `OutputBaseFilename`, `SetupIconFile`, `VersionInfoVersion`, `VersionInfoDescription`, `Compression`, `SolidCompression` |
 
@@ -94,8 +94,7 @@ Values:
 
 Read, and different from Inno Setup:
 
-- **`PrivilegesRequired`**: a script compiles with either value, but setup installs only from one with `lowest`.  Installing for all users is not built yet.  Inno Setup's default is `admin`, so a script without the directive is refused when its installer is run.
-- **`PrivilegesRequiredOverridesAllowed`** changes nothing yet.  Setup asks no question about who to install for, and its switches for that choose nothing.
+- **`PrivilegesRequired`** is `lowest` or `admin`, and `admin` where a script has none, as in Inno Setup: the installer then installs for all users, and Windows asks for administrator rights.  `poweruser` is refused.  **`PrivilegesRequiredOverridesAllowed`** and **`UsePreviousPrivileges`** are acted on as Inno Setup acts on them.  A script that allows `dialog` and has a constant in its `AppId` needs `UsePreviousPrivileges=no`, or the compile stops, as Inno Setup's does.  See [Installing and uninstalling](Installing%20and%20uninstalling.md#what-it-installs-for).
 - **`CloseApplications`** is acted on: setup closes the running programs that use a file it replaces, and starts them again.  Inno Setup's `RestartApplications`, `CloseApplicationsFilter` and `CloseApplicationsFilterExcludes` are not read: setup starts the programs again unless `/NORESTARTAPPLICATIONS` is given, and looks at `.exe`, `.dll` and `.chm` files, which are Inno Setup's defaults.  See [Installing and uninstalling](Installing%20and%20uninstalling.md#a-program-that-is-running).
 - **`Compression` and `SolidCompression`** choose nothing.  An installer has one compression, Brotli.
 - **`WizardStyle`** changes nothing.  The wizard has one look.
@@ -201,7 +200,7 @@ function OpenEvent(dwDesiredAccess: DWORD; bInheritHandle: BOOL; lpName: String)
 ### Worth knowing
 
 - `MsgBox` is shown in a silent installation whatever the switches, as Inno Setup shows it.  Code that must stay silent tests `WizardSilent` or `UninstallSilent` first.
-- `ExecAsOriginalUser` does what `Exec` does, since setup is never elevated.
+- `ExecAsOriginalUser` starts a program as the person who ran setup, without the administrator rights Windows gave setup for an installation for all users.  In a setup that was given none, and in a setup that had them from the start, it does what `Exec` does.
 - `WizardSelectTasks` and `WizardIsTaskSelected` have nothing to answer with in `InitializeSetup`, and fail there.
 - Integers are 32 bits and wrap.  `UpperCase` and `LowerCase` change the letters A to Z alone.  `Copy` and `Pos` count from 1.
 - A failure while the code runs, such as a division by zero, is logged with the file and line, and shown in a message box unless message boxes are suppressed.  Its text is English.

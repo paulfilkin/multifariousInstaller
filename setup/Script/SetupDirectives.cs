@@ -80,6 +80,7 @@ public static class SetupDirectives
         ["UninstallDisplayIcon"] = Text,
         ["UninstallDisplayName"] = Text,
         ["UsePreviousAppDir"] = YesNo,
+        ["UsePreviousPrivileges"] = YesNo,
         ["VersionInfoDescription"] = CompileText,
         ["VersionInfoVersion"] = new(Kind.Version),
         ["WizardStyle"] = CompileText,

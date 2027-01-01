@@ -43,6 +43,10 @@ public interface ICodeHost
     /// <returns>False when the program could not be started.</returns>
     bool Exec(string file, string parameters, string folder, int show, bool wait, out int code);
 
+    /// <summary><c>ExecAsOriginalUser</c>: as <see cref="Exec"/>, with the program run as the person who started
+    /// setup where setup itself has administrator rights (TDD 5.4).</summary>
+    bool ExecAsOriginalUser(string file, string parameters, string folder, int show, bool wait, out int code);
+
     /// <summary><c>MsgBox</c>: a question in a message box.</summary>
     /// <param name="buttons">Windows' numbers for the buttons and the default button, added together.</param>
     /// <returns>Windows' number for the button pressed.</returns>

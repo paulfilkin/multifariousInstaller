@@ -828,7 +828,10 @@ public static class Installer
             }
 
             var description = entry.Description is { Length: > 0 } given ? Expanded(given) : Text("RunEntryExec", Path.GetFileName(filename));
-            return new ProgramToRun(filename, description, entry.Flags.HasFlag(RunFlags.NoWait));
+            return new ProgramToRun(filename, description, entry.Flags.HasFlag(RunFlags.NoWait))
+            {
+                AsOriginalUser = entry.Flags.HasFlag(RunFlags.PostInstall),
+            };
         }
 
         // Small things

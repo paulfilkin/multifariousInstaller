@@ -972,6 +972,79 @@ public class CodeSetupTests
     }
 
     [Fact]
+    public void ExecAsOriginalUser_IsExecs_UnlessAnotherSetupStartedThisOne()
+    {
+        using var test = TestInstallation.Of(TestInstallation.Setup + Files + """
+            [Code]
+            function InitializeSetup: Boolean;
+            var
+              ExitCode: Integer;
+            begin
+              ExecAsOriginalUser('C:\Tools\Tool.exe', '/show', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+              Log('exit code ' + IntToStr(ExitCode));
+              Exec('C:\Tools\Tool.exe', '/quiet', '', SW_HIDE, ewNoWait, ExitCode);
+              Result := False;
+            end;
+            """, ("A.txt", "a"));
+
+        // A setup nobody started with administrator rights: the program is started as Exec starts one.
+        var alone = new Joined(test, "/VERYSILENT");
+        Assert.Equal(SetupExit.NotStarted, Silent(alone));
+        Assert.Equal(["Tool.exe /show", "Tool.exe /quiet"], alone.Executed);
+        Assert.Equal(
+        [
+            @"ExecAsOriginalUser ran C:\Tools\Tool.exe /show: exit code 3",
+            "Log: exit code 3",
+            @"Exec started C:\Tools\Tool.exe /quiet, not waited for",
+            "InitializeSetup gave False",
+        ], alone.CodeLines(test.AppFolder));
+
+        // One that was (TDD 5.4): the setup that started it is asked, and Exec's programs stay this one's.
+        var second = new Joined(test, "/VERYSILENT");
+        var asked = new List<string>();
+        var code = second.Setup()!;
+        code.Host.ExecAsOriginalUser = (string file, string parameters, string folder, int show, bool wait, out int exitCode) =>
+        {
+            asked.Add($"{file} {parameters} wait={wait}");
+            exitCode = 7;
+            return true;
+        };
+
+        Assert.False(code.InitializeSetup());
+        code.DeinitializeSetup();
+
+        Assert.Equal([@"C:\Tools\Tool.exe /show wait=True"], asked);
+        Assert.Equal(["Tool.exe /quiet"], second.Executed);
+        Assert.Equal(
+        [
+            @"ExecAsOriginalUser ran C:\Tools\Tool.exe /show: exit code 7",
+            "Log: exit code 7",
+            @"Exec started C:\Tools\Tool.exe /quiet, not waited for",
+            "InitializeSetup gave False",
+        ], second.CodeLines(test.AppFolder));
+    }
+
+    [Fact]
+    public void TheCode_IsNotGivenTheSwitchASetupGivesItsCopy()
+    {
+        using var test = TestInstallation.Of(TestInstallation.Setup + Files + """
+            [Code]
+            function InitializeSetup: Boolean;
+            var
+              I: Integer;
+            begin
+              for I := 1 to ParamCount do Log(ParamStr(I));
+              Result := False;
+            end;
+            """, ("A.txt", "a"));
+        var joined = new Joined(test, "/VERYSILENT /ELEVATEDBY=multifariousInstaller-1f /Name=value");
+
+        Assert.Equal(SetupExit.NotStarted, Silent(joined));
+
+        Assert.Equal(["Log: /VERYSILENT", "Log: /Name=value", "InitializeSetup gave False"], joined.CodeLines(test.AppFolder));
+    }
+
+    [Fact]
     public void WhatTheCodeLogsAndStarts_IsInTheLog_OnOneLineEach()
     {
         using var test = TestInstallation.Of(TestInstallation.Setup + Files + """

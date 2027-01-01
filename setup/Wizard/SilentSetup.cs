@@ -48,6 +48,10 @@ public sealed record SilentInstallation(InstallerPackage Package, IInstallPlaces
     /// <summary>What finds the running programs that use the installation's files, closes them and starts them
     /// again (TDD 6.3); null to look for none.</summary>
     public IProgramCloser? Programs { get; init; }
+
+    /// <summary>Starts a <c>[Run]</c> program (<see cref="InstallRequest.Start"/>); null for the installation's own
+    /// way.</summary>
+    public Func<ProgramToRun, ProgramStart>? Start { get; init; }
 }
 
 /// <summary>
@@ -142,12 +146,16 @@ public static class SilentSetup
         if (!folderChecked && Folder() is { } refused) return refused;
         if (!groupChecked && Group() is { } unnamed) return unnamed;
 
-        InstallRequest Asked() => choices.Request(what.Package, what.Places, what.Language, what.SetupProgram, line.Parameters) with
+        InstallRequest Asked()
         {
-            Silent = true,
-            Log = log.Line,
-            Code = code,
-        };
+            var asked = choices.Request(what.Package, what.Places, what.Language, what.SetupProgram, line.Parameters) with
+            {
+                Silent = true,
+                Log = log.Line,
+                Code = code,
+            };
+            return what.Start is null ? asked : asked with { Start = what.Start };
+        }
 
         // Preparing to Install: where a wizard would list the running programs that use the files and ask, they
         // are found here and closed by the installation without a question.

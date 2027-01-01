@@ -63,6 +63,15 @@ internal sealed class TestCodeHost : ICodeHost
         return started;
     }
 
+    /// <summary>The programs asked for with <c>ExecAsOriginalUser</c>, which are among <see cref="Executed"/> too.</summary>
+    public List<string> AsOriginalUser { get; } = [];
+
+    public bool ExecAsOriginalUser(string file, string parameters, string folder, int show, bool wait, out int code)
+    {
+        AsOriginalUser.Add(file);
+        return Exec(file, parameters, folder, show, wait, out code);
+    }
+
     public int MessageBox(string text, int buttons)
     {
         Boxes.Add((text, buttons));

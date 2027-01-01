@@ -1,0 +1,1 @@
+A note the sample script AllUsers.iss installs for everyone who uses the computer.

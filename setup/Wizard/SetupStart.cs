@@ -44,19 +44,10 @@ public static class SetupExit
 public static class SetupStart
 {
     /// <summary>
-    /// Why setup won't install from a script yet, whatever the computer: it is not
-    /// <c>PrivilegesRequired=lowest</c>, and setup can't ask for administrator rights yet.  Inno Setup's default for
-    /// <c>PrivilegesRequired</c> is <c>admin</c>, so a script without the directive is refused too.
-    /// </summary>
-    public static InstallRefusal Refusal(ScriptModel script) =>
-        string.Equals(script.Directive("PrivilegesRequired"), "lowest", StringComparison.OrdinalIgnoreCase)
-            ? InstallRefusal.None
-            : InstallRefusal.Privileges;
-
-    /// <summary>
     /// The script's code for setup to run (TDD 4.6), with what it has of setup before the wizard's choices are
     /// there: the command line, the log, and constants without an installation folder.  Null for a script without
-    /// code.
+    /// code.  The switch a setup gives the copy of itself it starts with administrator rights is not among what
+    /// <c>ParamCount</c> counts.
     /// </summary>
     /// <param name="messageBox">Shows what <c>MsgBox</c> is given, with Windows' numbers for the buttons, and gives
     /// the number of the one pressed.</param>
@@ -66,7 +57,7 @@ public static class SetupStart
     public static SetupCode? Code(ScriptModel script, IInstallPlaces places, Language language, SetupCommandLine line, string program,
         SetupLog log, Func<string, int, int> messageBox, Action<string>? show)
     {
-        var host = new SetupCodeHost(places, program, line.Arguments)
+        var host = new SetupCodeHost(places, program, SetupCommandLine.WithoutOwn(line.Arguments))
         {
             Silent = line.Silent,
             Expand = text => new SetupConstants(places, language, line.Parameters).Expand(text),
@@ -81,16 +72,14 @@ public static class SetupStart
     /// The script's code for the uninstaller to run (TDD 4.6), from the installation's record: <c>{app}</c>,
     /// <c>{group}</c> and the custom messages are the record's.  Null for a record without code.
     /// </summary>
-    /// <param name="line">The uninstaller's command line.  The two switches an uninstaller gives its copy are not
-    /// among what <c>ParamCount</c> counts.</param>
+    /// <param name="line">The uninstaller's command line.  The switches an uninstaller gives a copy of itself are
+    /// not among what <c>ParamCount</c> counts.</param>
     /// <param name="program">The uninstaller in the installation folder, which is <c>ParamStr(0)</c>.</param>
     /// <exception cref="InvalidDataException">The code has an error, so the record is not one setup wrote.</exception>
     public static SetupCode? UninstallCode(UninstallRecord record, IInstallPlaces places, SetupCommandLine line, string program,
         SetupLog log, Func<string, int, int> messageBox, Action<string>? show)
     {
-        string[] own = ["/" + SetupCommandLine.CopyOfSwitch + "=", "/" + SetupCommandLine.StartedBySwitch + "="];
-        var host = new SetupCodeHost(places, program,
-            [.. line.Arguments.Where(argument => !own.Any(mark => argument.StartsWith(mark, StringComparison.OrdinalIgnoreCase)))])
+        var host = new SetupCodeHost(places, program, SetupCommandLine.WithoutOwn(line.Arguments))
         {
             Uninstalling = true,
             Silent = line.Silent,

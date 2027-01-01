@@ -4,13 +4,20 @@ using System.Text;
 
 namespace MultifariousInstaller.Setup.Install;
 
+/// <summary>A log as one setup hands it to the next (TDD 5.4).</summary>
+/// <param name="File">The log's file, for the next to add to; null when it has none.</param>
+/// <param name="Kept">The lines kept so far by a log with no file.</param>
+/// <param name="Keeps">The log keeps its lines, to write them if setup fails.</param>
+public sealed record LogHandOver(string? File, IReadOnlyList<string> Kept, bool Keeps);
+
 /// <summary>
 /// The log (TDD 6.5): what a person looking into a failed deployment needs, one thing a line with the time before
 /// it.  The lines are English whatever setup's language, as an Inno Setup log is.  <c>/LOG</c> writes a file in the
 /// temporary folder named as Inno Setup names its own, <c>Setup Log 2026-12-31 #001.txt</c> with the first number
 /// not taken, so no log is replaced; <c>/LOG="file"</c> writes that file, over one that is there.  A silent
 /// installation with no <c>/LOG</c> keeps its lines, and writes them to a file in the temporary folder only when
-/// it fails.
+/// it fails.  A setup that starts itself again with administrator rights hands its log over, and the two write
+/// one log (TDD 5.4).
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class SetupLog : IDisposable
@@ -25,6 +32,7 @@ public sealed class SetupLog : IDisposable
     private readonly Func<DateTime> clock;
     private StreamWriter? writer;
     private List<string>? kept;
+    private LogHandOver? handed;
 
     private SetupLog(Func<DateTime>? clock) => this.clock = clock ?? (() => DateTime.Now);
 
@@ -46,6 +54,88 @@ public sealed class SetupLog : IDisposable
         var log = new SetupLog(clock);
         log.Start(file, temporaryFolder, kind);
         return log;
+    }
+
+    /// <summary>
+    /// Hands the log to the setup that goes on with it (TDD 5.4): the file is closed, for the other to add to, and
+    /// the lines kept go with it.  Until <see cref="TakeBack"/> this log takes its lines and writes nothing, so
+    /// the setup that handed it over writes no second exit code and saves no second file.
+    /// </summary>
+    public LogHandOver HandOver()
+    {
+        lock (gate)
+        {
+            if (handed is not null) return handed;
+
+            try
+            {
+                writer?.Dispose();
+            }
+            catch (IOException)
+            {
+                // Nothing more can be written.
+            }
+
+            writer = null;
+            handed = new LogHandOver(Path, kept is null ? [] : [.. kept], kept is not null);
+            kept = null;
+            return handed;
+        }
+    }
+
+    /// <summary>Takes back a log that was handed over and not gone on with: it adds to its file again, or keeps
+    /// its lines again.</summary>
+    public void TakeBack()
+    {
+        lock (gate)
+        {
+            if (handed is null) return;
+
+            try
+            {
+                Resume(handed);
+            }
+            catch (IOException)
+            {
+                // The file has gone: the installation matters more than its log.
+            }
+
+            handed = null;
+        }
+    }
+
+    /// <summary>The log a setup goes on with, from what the setup before it handed over: it adds to the same file,
+    /// or keeps the same lines.</summary>
+    /// <exception cref="IOException">The file could not be opened.  Its message is Windows' own words for why.</exception>
+    public static SetupLog Continue(LogHandOver from, Func<DateTime>? clock = null)
+    {
+        var log = new SetupLog(clock);
+        log.Resume(from);
+        return log;
+    }
+
+    private void Resume(LogHandOver from)
+    {
+        if (from.File is null)
+        {
+            kept = from.Keeps ? [.. from.Kept] : null;
+            return;
+        }
+
+        try
+        {
+            var stream = new FileStream(from.File, FileMode.Append, FileAccess.Write, FileShare.Read);
+            Path = stream.Name;
+            writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException)
+        {
+            throw new IOException(error.Message, error);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException(Native.ErrorText(error), error);
+        }
     }
 
     /// <summary>Adds a line.  Safe from any thread.</summary>

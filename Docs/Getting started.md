@@ -68,7 +68,7 @@ Name: "{group}\Notes"; Filename: "{app}\Notes.txt"
 Three lines matter more here than they do to Inno Setup:
 
 - **`ArchitecturesInstallIn64BitMode`** must be there.  An installer made here installs in 64-bit mode only, and a script without the directive stops the compile.
-- **`PrivilegesRequired=lowest`** must be there.  Installing for all users is not built yet, and setup refuses to install from a script without it.
+- **`PrivilegesRequired=lowest`** installs for the person who runs the installer, with no question from Windows.  Without the line the installer installs for all users, as Inno Setup's does, and Windows asks for administrator rights.
 - **The file is UTF-8.**  A script in another encoding is refused, with an error that names the file.
 
 A script you already have needs no other change, as long as it uses what [What a script can use](What%20a%20script%20can%20use.md) lists.  Anything else stops the compile with the file, the line and the feature's name.

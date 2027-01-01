@@ -62,9 +62,13 @@ public static class UninstallEntry
     public static RegistryRoot Root(IInstallPlaces places) => places.AllUsers ? RegistryRoot.Hklm : RegistryRoot.Hkcu;
 
     /// <summary>The installation an entry records, or null when there is no entry, or it names no folder.</summary>
-    public static PreviousInstallation? Read(IInstallPlaces places, string appId)
+    public static PreviousInstallation? Read(IInstallPlaces places, string appId) => Read(places, appId, places.AllUsers);
+
+    /// <summary>The installation an entry records under the root named: everyone's, or one person's.  Setup looks
+    /// under both before it knows who it installs for (TDD 5.4).</summary>
+    public static PreviousInstallation? Read(IInstallPlaces places, string appId, bool allUsers)
     {
-        using var key = places.Root(Root(places)).OpenSubKey(KeyPath(appId));
+        using var key = places.Root(allUsers ? RegistryRoot.Hklm : RegistryRoot.Hkcu).OpenSubKey(KeyPath(appId));
         if (key?.GetValue(AppPath) is not string folder || folder.Length == 0) return null;
 
         return new PreviousInstallation(folder, key.GetValue(IconGroup) as string, Names(key.GetValue(Selected)),
