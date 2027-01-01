@@ -77,7 +77,7 @@ Compile is the triangle in the top bar, the menu's Compile, and Ctrl+F9.
 
 1. The script is saved first, because the compiler reads the file.  A script that has never been saved is asked about, and nothing is compiled if you cancel.
 2. The compile runs on another thread.  The editor stays usable, but a change made while it runs is not in the installer.
-3. While it runs, the button is Stop.  Stop cancels the compile, and no new installer is made, whole or part.  One from an earlier compile is left as it was.  It can take a few seconds.
+3. While it runs, the button is Stop.  Stop cancels the compile, and no new installer is made, whole or part.  One from an earlier compile is left as it was.  The compile ends within a moment.
 4. The status bar reports the result: the installer made, or how many errors there were.
 
 The installer goes where the script puts it: the `Output` folder beside the script, unless `OutputDir` names another.  What the script names is found from the script's own folder.

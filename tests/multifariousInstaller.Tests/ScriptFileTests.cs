@@ -61,7 +61,11 @@ public class ScriptFileTests
     [InlineData("one\rtwo\rthree\nfour", LineEnding.Cr, "one\rtwo\rthree\rfour")]
     // As many of one as of another, and none at all: Windows' ending.
     [InlineData("one\ntwo\r\nthree", LineEnding.CrLf, "one\r\ntwo\r\nthree")]
+    [InlineData("one\rtwo\r\nthree", LineEnding.CrLf, "one\r\ntwo\r\nthree")]
     [InlineData("one", LineEnding.CrLf, "one")]
+    // As many of the two others, and fewer of Windows' or none: Windows' ending all the same.
+    [InlineData("one\ntwo\rthree", LineEnding.CrLf, "one\r\ntwo\r\nthree")]
+    [InlineData("one\ntwo\rthree\nfour\rfive\r\nsix", LineEnding.CrLf, "one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix")]
     public void AFileWithMoreThanOneLineEnding_IsSavedWithTheOneMostOfItsLinesHave(string text, LineEnding expected, string saved)
     {
         var file = Read(Bytes(text, mark: false));

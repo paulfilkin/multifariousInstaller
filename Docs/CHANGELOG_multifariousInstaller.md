@@ -13,6 +13,8 @@
   with match case and whole word), Replace (Ctrl+H) and Go to line (Ctrl+G).  A match that is found has a fill
   behind it and a pointer beside its line's number.  Tab types two spaces and Enter keeps the indent, so F6 moves
   the keyboard between the editor and the top bar.  The status bar shows the caret's line and column.
+- A script with as many lines ending in a line feed as in a carriage return, and fewer in both, is saved with
+  Windows' line ending, as any other tie is.  Before, it was saved with line feeds.
 - The application compiles the script: Compile in the top bar and the menu, or Ctrl+F9.  It saves the script first,
   and the editor stays usable while it compiles.  The compiler's output opens below the editor, with the lines
   `mic.exe` prints, a progress bar, and Stop, which leaves no installer.  Once an installer is made, Run the
