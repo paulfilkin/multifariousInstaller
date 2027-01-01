@@ -36,8 +36,9 @@ public static partial class AccessibilityReport
     [GeneratedRegex(@"^\w+ \{ .* = |^(System|MultifariousInstaller)\.[\w.]+$")]
     private static partial Regex TypeName();
 
-    /// <summary>Writes the report for the main window.  Each window added to the program gets a section here.</summary>
-    public static void Write(Window main, string path)
+    /// <summary>Writes the report for a window: the main one, or a dialog the check asked for in its place
+    /// (<c>--show about</c>, TDD 9.2), under the name given.</summary>
+    public static void Write(Window main, string path, string title = "Main window")
     {
         var report = new StringBuilder();
         var problems = new List<string>();
@@ -45,7 +46,7 @@ public static partial class AccessibilityReport
         report.AppendLine($"Version {MainWindow.Version}, {DateTime.Now:yyyy-MM-dd HH:mm}, language {LanguageManager.Culture.Name}, high contrast {ThemeManager.IsHighContrast}.");
         report.AppendLine();
 
-        Section(report, problems, "Main window", main);
+        Section(report, problems, title, main);
 
         var head = new StringBuilder();
         head.AppendLine(problems.Count == 0 ? "No problems found." : $"{problems.Count} problem(s):");

@@ -35,6 +35,10 @@ App_Data/
 ## Local instructions for one computer
 CLAUDE.local.md
 
+## The icon as the artwork's script draws it.  The one the programs use is
+## multifariousInstaller/Resources/multifariousInstaller.ico, and the script's is copied over it.
+Docs/Design/Artwork/*.ico
+
 ## Kept on the development machine, not in the repository
 Docs/Research/
 Docs/Build_Progress/

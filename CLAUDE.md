@@ -21,7 +21,7 @@ multifariousInstaller\            the application: WPF, net10.0-windows
   MainWindow.xaml(.cs)            top bar, body, status bar; the script, its commands and the menu; Compile, Stop and going to an error; zoom; window placement
   Core\Log.cs                     the log, %LocalAppData%\multifariousInstaller\Logs
   Resources\Strings.resx          every interface string
-  Resources\multifariousInstaller.ico   the program's icon (TDD 8.1)
+  Resources\multifariousInstaller.ico   the program's icon, the About window's mark and the setup engine's icon (TDD 8.1)
   Ui\ThemeManager.cs, ThemeFonts.cs, Theme.xaml, Themes\   palettes, styles, type
   Ui\UiKit.cs, MessageDialog.cs, AboutWindow.cs            building blocks and windows
   Ui\ScriptEditor.cs              the script editor: WPF's text box with the colouring drawn over it, and line numbers (TDD 8.5)
@@ -91,6 +91,7 @@ tests\multifariousInstaller.Tests\   unit tests for the library and the command-
 global.json                       sets the test runner to Microsoft.Testing.Platform
 ThirdPartyNotices.txt             what is bundled, its version and its licence
 Docs\Design\TDD_multifariousInstaller.md
+Docs\Design\Artwork\              the icon's source: Make-Icon.ps1, with the SVG and the PNG it draws (TDD 8.1)
 Docs\CHANGELOG_multifariousInstaller.md
 Releases\                         installers; untracked
 ```
@@ -114,7 +115,7 @@ dotnet test --project tests\multifariousInstaller.Tests -p:TreatWarningsAsErrors
 
 One test reads real scripts from the folders named in the `MFI_TESTSCRIPTS` environment variable, with semicolons between them, and is skipped without it.  `CLAUDE.local.md` has the value for this computer.  It reads and checks each script's `[Code]` too.  Run the tests with it set before saying a change to the reader or the Pascal subset is done, and report a skipped test as skipped.
 
-Six more tests run the published engine: two compile a sample with it and run the result, one with `/CHECK` and one with `/CHECKPAGES` (below), two run it as an uninstaller, one removing an installation the test made in its own folder and one with `/CHECKPAGES`, one installs silently and uninstalls, and one installs the sample `Code.iss` silently and uninstalls it, reading the code's events from the logs (below).  They take the engine's path from the `MFI_ENGINE` environment variable and are skipped without it.  Publish the engine (below) and run the tests with it set before saying a change to the compiler, an installer's data, the wizard, a silent installation, the uninstaller, the Pascal subset or the engine is done.  The other compiler tests use the tests' own program as the engine, and compile in a folder of their own in the temporary folder.
+Seven more tests run the published engine: two compile a sample with it and run the result, one with `/CHECK` and one with `/CHECKPAGES` (below), one reads the icon in the engine and in the installers made with it, two run it as an uninstaller, one removing an installation the test made in its own folder and one with `/CHECKPAGES`, one installs silently and uninstalls, and one installs the sample `Code.iss` silently and uninstalls it, reading the code's events from the logs (below).  They take the engine's path from the `MFI_ENGINE` environment variable and are skipped without it.  Publish the engine (below) and run the tests with it set before saying a change to the compiler, an installer's data, the wizard, a silent installation, the uninstaller, the Pascal subset or the engine is done.  The other compiler tests use the tests' own program as the engine, and compile in a folder of their own in the temporary folder.
 
 One test runs the published command-line compiler, from another folder as a build tool does.  It takes the program's path from the `MFI_COMPILER` environment variable and is skipped without it.  Publish the program (below) and run the tests with it set before saying a change to `cli\`, the reader or the compiler is done.
 
@@ -156,7 +157,7 @@ dotnet run --project multifariousInstaller -- --engine engine\bin\Release\net10.
 
 An installer's own switches for checking (TDD 9.2): `/CHECKPAGES="<folder>"` saves a picture of the language dialog, of every page of the wizard and of a `/SILENT` installation's window in the folder, with `pages.txt` listing each page's controls in Tab order and the name a screen reader is given, and installs nothing; `/LANG=<name>` chooses the language and `/CHECKSCALE=<percent>` the scale.  An uninstaller (`unins000.exe` beside its `unins000.mfi`) takes `/CHECKPAGES` and `/CHECKSCALE` too: one picture of its window, in the record's language, and nothing removed.
 
-The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`, a script's path to open it, `--line <n>` to go to a line of it, `--engine <file>` for the setup engine, and `--show <find|replace|goto|layer|compile|error>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
+The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`, a script's path to open it, `--line <n>` to go to a line of it, `--engine <file>` for the setup engine, and `--show <find|replace|goto|layer|compile|error|about>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
 
 ```
 dotnet run --no-build --project multifariousInstaller\multifariousInstaller.csproj -- --screenshot multifariousInstaller\shots\main-light.png --theme light tests\multifariousInstaller.Tests\Scripts\Code.iss --show replace
@@ -165,6 +166,17 @@ dotnet run --no-build --project multifariousInstaller\multifariousInstaller.cspr
 The editor's colouring is a layer drawn over a text box (TDD 8.5).  After a change to `Ui\ScriptEditor.cs`, take the picture with `--show layer` and a sample script at `--scale 1`, at `--scale 1.5` and at `--zoom 200`: the text box's own text is in the colour for errors beneath the layer, and none of it may show.  Look at the pictures with the bar open, in light, dark and `--high-contrast`, after a change to `Ui\FindBar.cs`, and run `--a11y-report` with `--show replace`: it must find no problem.
 
 `--show compile` compiles the script named, for real, and the picture or report waits for it; `--show error` then goes to the first error in the script.  Both need `--engine`, and a script outside the repository: copy a sample and its folder from `tests\multifariousInstaller.Tests\Scripts\` to the temporary folder, since the installer goes where the script puts it.  After a change to `Ui\OutputPane.cs` or to Compile in the main window, look at the pictures of a compile that works and of one with errors, in light, dark and `--high-contrast`, at `--scale 1`, `--scale 1.5` and `--zoom 200`, and run `--a11y-report` with `--show compile`: it must find no problem.  The progress bar and Stop are there only while a compile runs, so no picture shows them: check those by hand.
+
+`--show about` makes the picture or the report of the About window, in place of the main one.  After a change to `Ui\AboutWindow.cs`, look at its pictures in light, dark and `--high-contrast`, at `--scale 1`, `--scale 1.5` and `--zoom 200`, and run `--a11y-report` with it: it must find no problem.
+
+The icon is one file, `multifariousInstaller\Resources\multifariousInstaller.ico`: the application's, the About window's mark, and the setup engine's, which an installer keeps when its script names no `SetupIconFile` (TDD 8.1).  Its shapes are in `Docs\Design\Artwork\Make-Icon.ps1`.  To change it, change the shapes, draw the files again, look at the preview sheet, and copy the `.ico` over the one in `Resources\` with a command that copies bytes:
+
+```
+pwsh -File Docs\Design\Artwork\Make-Icon.ps1 -OutFolder Docs\Design\Artwork -PreviewFile multifariousInstaller\shots\icon\sheet.png
+Copy-Item Docs\Design\Artwork\multifariousInstaller.ico multifariousInstaller\Resources\multifariousInstaller.ico
+```
+
+The SVG and the PNG beside the script are committed with it; the `.ico` it writes there is ignored.  Publish the engine and run the tests with `MFI_ENGINE` set afterwards, and look at the wizard's pictures of a script that names no icon.
 
 The version is `<Version>` in `multifariousInstaller\multifariousInstaller.csproj`, `engine\multifariousInstaller.Engine.csproj` and `cli\multifariousInstaller.Cli.csproj`.  There is no release process yet.
 
@@ -208,6 +220,7 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - `--screenshot` and `--a11y-report` read no settings and write no log.  A run that fails writes `<file>.error.txt` beside the file asked for.
 - A check picture's window never has the keyboard, and a text box that has never had it draws no selection.  `ScriptEditor.ShowSelectionForCheck` has the box draw one for a picture.
 - Fluent's own text box drew nothing at all with `--high-contrast`, neither its frame nor its text (seen 31 December 2026).  A text box is given the palette's colours where it is made, as `FindBar` does.
+- Fluent's own colour for a link follows the theme of Windows, not the palette in use: light blue on white with `--high-contrast` on a computer set to dark (seen 1 January 2027).  A `Hyperlink` is given the palette's `Link` where it is made, as the About window does.
 - Inside a class made from `Border`, `BackgroundProperty` is the border's.  For another control write `Control.BackgroundProperty`.
 - WPF has a `TextSearch` of its own in `System.Windows.Controls`, which is why the library's is `ScriptSearch`.
 - Designated Driver counts an untracked file as an uncommitted change and won't update branches until the tree is clean.  Keep a draft that isn't ready to commit in an ignored folder, or list it in `.git\info\exclude`.

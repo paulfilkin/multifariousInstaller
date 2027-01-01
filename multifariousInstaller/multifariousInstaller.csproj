@@ -26,6 +26,11 @@
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
+  <!-- The same file as a resource the interface can draw: the About window's mark is its largest picture (TDD 8.1). -->
+  <ItemGroup>
+    <Resource Include="Resources\multifariousInstaller.ico" />
+  </ItemGroup>
+
   <!-- The setup library: what the editor asks about a script's text, and the compiler (TDD 8.5).  Inno Setup's
        message files come beside the application with it. -->
   <ItemGroup>

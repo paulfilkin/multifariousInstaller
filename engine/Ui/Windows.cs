@@ -25,6 +25,11 @@ internal static unsafe class Windows
     /// <summary>The setup exe's icon, as the compiler puts it in: the group with this number.</summary>
     private const int IconResource = 1;
 
+    /// <summary>The engine's own icon, which an installer keeps when its script names none (TDD 7.1): the group with
+    /// the number the C# compiler gives a project's icon.  The compiler here takes it out when it puts a script's in,
+    /// so a setup exe has one or the other.</summary>
+    private const int EngineIconResource = 32512;
+
     private const uint WmNcDestroy = 0x0082;
 
     private static readonly Dictionary<nint, IWindowProcedure> Procedures = [];
@@ -68,9 +73,15 @@ internal static unsafe class Windows
         }
     }
 
-    /// <summary>The setup exe's icon at a size in pixels, or 0 when it has none: a script without
-    /// <c>SetupIconFile</c>.  It is Windows' to free when the program ends.</summary>
-    public static nint Icon(int size) => Win32.LoadImage(Win32.GetModuleHandle(0), IconResource, Win32.ImageIcon, size, size, 0);
+    /// <summary>The setup exe's icon at a size in pixels: the script's <c>SetupIconFile</c>, or the engine's own for
+    /// a script without one.  0 when the program has neither, which is a setup exe made from another program than the
+    /// engine.  It is Windows' to free when the program ends.</summary>
+    public static nint Icon(int size)
+    {
+        var module = Win32.GetModuleHandle(0);
+        var icon = Win32.LoadImage(module, IconResource, Win32.ImageIcon, size, size, 0);
+        return icon != 0 ? icon : Win32.LoadImage(module, EngineIconResource, Win32.ImageIcon, size, size, 0);
+    }
 
     /// <summary>Makes a window of one of the engine's classes, whose messages go to <paramref name="procedure"/>
     /// from the first one on.</summary>

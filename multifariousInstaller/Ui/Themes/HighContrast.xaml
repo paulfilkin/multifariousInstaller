@@ -36,6 +36,9 @@
     <SolidColorBrush x:Key="WarningSoft" Color="{x:Static SystemColors.WindowColor}" />
     <SolidColorBrush x:Key="Danger" Color="{x:Static SystemColors.WindowTextColor}" />
 
+    <!-- A link's text: Windows' own colour for a link. -->
+    <SolidColorBrush x:Key="Link" Color="{x:Static SystemColors.HotTrackColor}" />
+
     <!-- The script editor's colours (TDD 8.5).  A contrast theme has few colours made to be read on its window
          colour: headings, names and Pascal's words take the one for links, comments the one for text that is set
          back, and everything else is window text. -->

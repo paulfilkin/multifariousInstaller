@@ -44,6 +44,9 @@
     <!-- The application's palettes, for the test of the editor's colours (TDD 8.5).  The tests can't reference the
          application, so they read the files. -->
     <None Include="..\..\multifariousInstaller\Ui\Themes\*.xaml" Link="Palettes\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The project's icon, which the application and the setup engine both have (TDD 8.1), for the test of its
+         sizes and of what the compiler leaves of it in an installer. -->
+    <None Include="..\..\multifariousInstaller\Resources\multifariousInstaller.ico" Link="Icon\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

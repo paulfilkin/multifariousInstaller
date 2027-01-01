@@ -49,6 +49,66 @@ public class EngineTests
         Assert.Equal(0, Check(test.WriteBytes("Signed.exe", [.. bytes, .. new byte[(8 - bytes.Length % 8) % 8], .. new byte[9000]])));
     }
 
+    /// <summary>The number the C# compiler gives a project's icon in its program's resources.</summary>
+    private const int EngineIcon = 32512;
+
+    /// <summary>
+    /// The published engine has the project's icon (TDD 7.1 and 8.1).  An installer from a script with no
+    /// <c>SetupIconFile</c> keeps it, and has no other; one from a script with an icon of its own has that one, and
+    /// nothing of the engine's.
+    /// </summary>
+    [Fact]
+    public void AnInstaller_HasTheEnginesIcon_OrTheScripts_AndNeverBoth()
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        // The engine: the icon's nine pictures, under the one group.
+        var pictures = IconTests.Pictures();
+        var group = TestResources.Read(engine!, TestResources.GroupIcon, EngineIcon);
+        Assert.NotNull(group);
+        Assert.Equal(pictures.Count, BitConverter.ToUInt16(group, 4));
+        Assert.Null(TestResources.Read(engine!, TestResources.GroupIcon, 1));
+        for (var i = 0; i < pictures.Count; i++) Assert.Equal(pictures[i].Picture, TestResources.Read(engine!, TestResources.Icon, i + 1));
+
+        // A script that names no icon: the installer has the engine's, whole.
+        using var plain = TestInstaller.Empty();
+        plain.Write(@"Files\Notes.txt", "Notes\r\n");
+        var script = plain.Write("Plain.iss", """
+            [Setup]
+            AppName=Sample Notes
+            AppVersion=2.0.0
+            DefaultDirName={autopf}\Sample Notes
+            ArchitecturesInstallIn64BitMode=x64compatible
+
+            [Languages]
+            Name: "en"; MessagesFile: "compiler:Default.isl"
+
+            [Files]
+            Source: "Files\Notes.txt"; DestDir: "{app}"
+            """);
+        var kept = plain.Compile(script, change: request => request with { Engine = engine! });
+        Assert.True(kept.Succeeded, string.Join(Environment.NewLine, kept.Errors));
+        Assert.Equal(group, TestResources.Read(kept.Installer!, TestResources.GroupIcon, EngineIcon));
+        Assert.Null(TestResources.Read(kept.Installer!, TestResources.GroupIcon, 1));
+        for (var i = 0; i < pictures.Count; i++) Assert.Equal(pictures[i].Picture, TestResources.Read(kept.Installer!, TestResources.Icon, i + 1));
+        Assert.Equal(0, Check(kept.Installer!));
+
+        // A script with an icon of two pictures: the installer has those two, and none of the engine's nine.
+        using var own = TestInstaller.Sample();
+        var replaced = own.Compile(change: request => request with { Engine = engine! });
+        Assert.True(replaced.Succeeded, string.Join(Environment.NewLine, replaced.Errors));
+        Assert.Null(TestResources.Read(replaced.Installer!, TestResources.GroupIcon, EngineIcon));
+        var scripts = TestResources.Read(replaced.Installer!, TestResources.GroupIcon, 1);
+        Assert.NotNull(scripts);
+        Assert.Equal(2, BitConverter.ToUInt16(scripts, 4));
+        Assert.Equal(TestIcon.Picture(16), TestResources.Read(replaced.Installer!, TestResources.Icon, 1));
+        Assert.Equal(TestIcon.Picture(32), TestResources.Read(replaced.Installer!, TestResources.Icon, 2));
+        Assert.Null(TestResources.Read(replaced.Installer!, TestResources.Icon, 3));
+        Assert.Equal(0, Check(replaced.Installer!));
+    }
+
     /// <summary>
     /// <c>/CHECKPAGES</c> (TDD 9.2): the published engine makes the language dialog and every page of the wizard from
     /// the sample <c>Wizard.iss</c>, saves a picture of each, and lists each page's controls in the order Tab takes.

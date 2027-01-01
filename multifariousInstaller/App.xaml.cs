@@ -61,6 +61,15 @@ public partial class App : Application
                 if (args.Line is { } line) window.GoToLineAtStart(line);
             }
 
+            // A check of the About window pictures it in place of the main one, which is made and never shown.
+            if (screenshot && args.Show == "about")
+            {
+                var about = new AboutWindow();
+                ScreenshotRunner.Prepare(about, output!, args.Width, args.Height, args.Scale, report: args.Report is not null, dialog: "About window");
+                about.Show();
+                return;
+            }
+
             if (args.Show is { } show) window.ShowForCheck(show);
             if (screenshot)
             {
@@ -123,7 +132,8 @@ public sealed record CommandLine
     public string? Settings { get; init; }
 
     /// <summary>What a check picture or report shows besides the window as it opens (TDD 9.2): <c>layer</c>,
-    /// <c>find</c>, <c>replace</c>, <c>goto</c>, <c>compile</c> or <c>error</c>.</summary>
+    /// <c>find</c>, <c>replace</c>, <c>goto</c>, <c>compile</c> or <c>error</c>; or <c>about</c>, for the About window
+    /// in place of the main one.</summary>
     public string? Show { get; init; }
 
     /// <summary>The setup engine to compile with (<c>--engine file</c>), for a build that has none beside it.</summary>
