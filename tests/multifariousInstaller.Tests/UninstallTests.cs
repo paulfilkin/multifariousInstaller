@@ -368,6 +368,9 @@ public class UninstallTests
 
     // The copy in the temporary folder
 
+    /// <summary>A temporary folder of the test's, as a program without administrator rights has one.</summary>
+    private static TemporaryFolders Folders(string temporary) => new(temporary, restricted: false);
+
     [Fact]
     public void TheUninstaller_IsCopiedToAFolderOfItsOwn()
     {
@@ -376,8 +379,8 @@ public class UninstallTests
         var temporary = files.Path("Temp");
         Directory.CreateDirectory(temporary);
 
-        var first = Uninstaller.Copy(uninstaller, temporary);
-        var second = Uninstaller.Copy(uninstaller, temporary);
+        var first = Uninstaller.Copy(uninstaller, Folders(temporary));
+        var second = Uninstaller.Copy(uninstaller, Folders(temporary));
 
         Assert.Equal<byte>([1, 2, 3, 4], File.ReadAllBytes(first));
         Assert.Equal("unins000.exe", Path.GetFileName(first));
@@ -394,9 +397,9 @@ public class UninstallTests
         var temporary = files.Path("Temp");
         Directory.CreateDirectory(temporary);
 
-        var old = Uninstaller.Copy(uninstaller, temporary);
-        var running = Uninstaller.Copy(uninstaller, temporary);
-        var withMore = Uninstaller.Copy(uninstaller, temporary);
+        var old = Uninstaller.Copy(uninstaller, Folders(temporary));
+        var running = Uninstaller.Copy(uninstaller, Folders(temporary));
+        var withMore = Uninstaller.Copy(uninstaller, Folders(temporary));
         var more = Write(Path.Combine(Path.GetDirectoryName(withMore)!, "Other.txt"));
         var other = files.Write(@"Temp\another-program\unins000.exe", "not an uninstaller's copy");
         var elsewhere = files.Write(@"Elsewhere\unins000.exe", "kept");
@@ -404,7 +407,7 @@ public class UninstallTests
 
         // A program that is running can't be deleted; a file open without leave to delete it stands in for one.
         using (new FileStream(running, FileMode.Open, FileAccess.Read, FileShare.Read))
-            Uninstaller.ClearCopies(temporary);
+            Uninstaller.ClearCopies(Folders(temporary));
 
         Assert.False(Directory.Exists(Path.GetDirectoryName(old)));
         Assert.True(File.Exists(running));
@@ -413,7 +416,7 @@ public class UninstallTests
         Assert.Equal("kept", File.ReadAllText(elsewhere));
 
         // No temporary folder at all is nothing to clear.
-        Uninstaller.ClearCopies(files.Path("Not there"));
+        Uninstaller.ClearCopies(Folders(files.Path("Not there")));
 
         Directory.Delete(Path.Combine(temporary, "mfi-uninstall-linked00"));
     }

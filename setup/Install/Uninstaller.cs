@@ -165,17 +165,15 @@ public static class Uninstaller
 
     /// <summary>
     /// Copies an uninstaller to a folder of its own in the temporary folder, where it can run while the installation
-    /// folder is removed.
+    /// folder is removed.  With administrator rights the copy has them too, so its folder is one that can't be
+    /// written to or replaced without them (TDD 5.4).
     /// </summary>
     /// <returns>The copy's full path.</returns>
     /// <exception cref="IOException">The copy could not be made.</exception>
     /// <exception cref="UnauthorizedAccessException">The copy could not be made.</exception>
-    public static string Copy(string uninstaller, string temporaryFolder)
+    public static string Copy(string uninstaller, TemporaryFolders temporary)
     {
-        var folder = Path.Combine(temporaryFolder, CopyPrefix + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(folder);
-
-        var copy = Path.Combine(folder, Installer.UninstallerName);
+        var copy = Path.Combine(temporary.Make(CopyPrefix), Installer.UninstallerName);
         File.Copy(uninstaller, copy);
         return copy;
     }
@@ -183,22 +181,22 @@ public static class Uninstaller
     /// <summary>
     /// Removes the copies earlier uninstallers left in the temporary folder: a program can't delete its own file, so
     /// each copy stays until a later setup or uninstaller clears it (TDD 5.3).  A copy that is running stays, and so
-    /// does anything in such a folder that an uninstaller didn't put there.
+    /// does anything in such a folder that an uninstaller didn't put there.  A program with administrator rights
+    /// clears the copies of those that had them, and one without clears the person's own.
     /// </summary>
-    public static void ClearCopies(string temporaryFolder)
+    public static void ClearCopies(TemporaryFolders temporary)
     {
         try
         {
-            foreach (var path in Directory.GetDirectories(temporaryFolder, CopyPrefix + "*"))
+            foreach (var path in Directory.GetDirectories(temporary.Parent, CopyPrefix + "*"))
             {
                 try
                 {
                     // A link is not a folder an uninstaller made.
-                    var folder = new DirectoryInfo(path);
-                    if (folder.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                    if (!temporary.Made(path)) continue;
 
                     File.Delete(Path.Combine(path, Installer.UninstallerName));
-                    folder.Delete();
+                    Directory.Delete(path);
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {

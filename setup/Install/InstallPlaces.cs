@@ -126,13 +126,7 @@ public sealed class WindowsPlaces(bool allUsers, string setupProgram) : IInstall
         }
     }
 
-    /// <summary>Setup's own folder in the temporary folder, made when a script first asks for <c>{tmp}</c>.</summary>
-    private string Temporary()
-    {
-        if (temporary is not null) return temporary;
-
-        var path = Path.Combine(Path.GetTempPath(), "mfi-" + Guid.NewGuid().ToString("N")[..8] + ".tmp");
-        Directory.CreateDirectory(path);
-        return temporary = path;
-    }
+    /// <summary>Setup's own folder in the temporary folder, made when a script first asks for <c>{tmp}</c>.  A script
+    /// can run what it puts there, so with administrator rights it takes those to write to (TDD 5.4).</summary>
+    private string Temporary() => temporary ??= TemporaryFolders.ForThisProgram.Make("mfi-", ".tmp");
 }

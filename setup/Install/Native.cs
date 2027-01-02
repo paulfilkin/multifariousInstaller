@@ -1,11 +1,13 @@
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace MultifariousInstaller.Setup.Install;
 
 /// <summary>
 /// The Windows functions an installation calls (TDD 5.2): the folders .NET has no name for, a file's version, COM for
-/// shortcuts, and the notice that file associations changed.  Declared with LibraryImport, which writes the
-/// marshalling at build time.  A function that reports success as a BOOL returns an int here: zero is failure.
+/// shortcuts, the notice that file associations changed, and a folder's owner and permissions.  Declared with
+/// LibraryImport, which writes the marshalling at build time.  A function that reports success as a BOOL returns an
+/// int here: zero is failure.
 /// </summary>
 internal static unsafe partial class Native
 {
@@ -97,6 +99,60 @@ internal static unsafe partial class Native
 
     [LibraryImport("rstrtmgr.dll")]
     public static partial int RmEndSession(uint session);
+
+    // Folders with permissions of their own (TDD 5.4).
+
+    /// <summary>The one version there is of the text form of owners and permissions.</summary>
+    public const uint SddlRevision = 1;
+
+    /// <summary>Read who owns a file and who can do what to it, and read its attributes.</summary>
+    public const uint ReadControl = 0x00020000;
+    public const uint FileReadAttributes = 0x80;
+
+    /// <summary>Others can read, write and delete it meanwhile.</summary>
+    public const uint ShareAll = 0x7;
+
+    public const uint OpenExisting = 3;
+
+    /// <summary>What opening a folder takes, and opening a link itself and not what it points at.</summary>
+    public const uint BackupSemantics = 0x02000000;
+    public const uint OpenReparsePoint = 0x00200000;
+
+    /// <summary>A file or a folder, and its owner, for <see cref="GetSecurityInfo"/>.</summary>
+    public const int FileObject = 1;
+    public const uint OwnerInformation = 0x1;
+
+    /// <summary>The system and the administrators' group, among the accounts Windows has a number for.</summary>
+    public const int LocalSystemSid = 22;
+    public const int AdministratorsSid = 26;
+
+    /// <summary>The owner and permissions of something that is made, as Windows lays them out.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SecurityAttributes
+    {
+        public uint Length;
+        public nint Descriptor;
+        public int InheritHandle;
+    }
+
+    [LibraryImport("advapi32.dll", EntryPoint = "ConvertStringSecurityDescriptorToSecurityDescriptorW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    public static partial int ConvertStringSecurityDescriptor(string text, uint revision, out nint descriptor, nint size);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateDirectoryW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    public static partial int CreateDirectory(string path, SecurityAttributes* attributes);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    public static partial SafeFileHandle CreateFile(string path, uint access, uint share, nint attributes, uint disposition, uint flags, nint template);
+
+    [LibraryImport("advapi32.dll")]
+    public static partial uint GetSecurityInfo(SafeFileHandle handle, int objectType, uint information, out nint owner, nint group, nint permissions,
+        nint auditing, out nint descriptor);
+
+    [LibraryImport("advapi32.dll")]
+    public static partial int IsWellKnownSid(nint sid, int kind);
+
+    [LibraryImport("kernel32.dll")]
+    public static partial nint LocalFree(nint memory);
 
     /// <summary>The text Windows has for one of its error codes, in Windows' language.</summary>
     public static string ErrorText(int code) => Marshal.GetPInvokeErrorMessage(code).Trim();

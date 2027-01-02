@@ -1046,7 +1046,8 @@ public class InstallTests
 
             Assert.True(Directory.Exists(temporary));
             Assert.Equal(temporary, places.Folder("tmp"));
-            Assert.StartsWith(Path.GetTempPath(), temporary);
+            Assert.Equal(TemporaryFolders.ForThisProgram.Parent.TrimEnd('\\'), Path.GetDirectoryName(temporary));
+            Assert.Matches(@"^mfi-[0-9a-f]{8}\.tmp$", Path.GetFileName(temporary));
             File.WriteAllText(Path.Combine(temporary, "Left.txt"), "left by a script");
         }
 

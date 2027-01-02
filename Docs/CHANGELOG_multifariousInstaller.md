@@ -2,6 +2,9 @@
 
 ## 0.1.0 - unreleased
 
+- With administrator rights, the uninstaller's copy and a script's `{tmp}` are in folders made in Windows' own
+  temporary folder, which only administrators and the system can write to.  Before, they were in the person's temporary
+  folder, where a program without the rights could have replaced what was about to run with them.
 - An installer installs for all users: a script with `PrivilegesRequired=admin`, or with no `PrivilegesRequired`,
   which is Inno Setup's default.  Setup started without administrator rights starts itself again with them, and
   Windows asks the person to allow it; answered No, setup ends with exit code 2 and nothing changed.  The two setups
