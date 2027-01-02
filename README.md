@@ -34,7 +34,7 @@ It is written from Inno Setup's public documentation and from how its installers
 
 - **Reads the scripts you have.**  `[Setup]`, `[Languages]`, `[CustomMessages]`, `[Tasks]`, `[Files]`, `[Icons]`, `[Registry]`, `[Run]`, `[InstallDelete]`, `[UninstallDelete]` and `[Code]`, with `#define`, `#ifndef` and `#include`.  A compile reports the errors it finds together, not only the first.
 - **Runs a script's `[Code]`.**  An interpreter runs a subset of Pascal Script: the events, support functions and statements the scripts use, and functions imported from Windows' own libraries.
-- **Makes one setup exe.**  An installer is a copy of the setup engine with the script's files compressed after it, its icon and its version details.  The engine is about 3.6 MB.
+- **Makes one setup exe.**  An installer is a copy of the setup engine with the script's files compressed after it, its icon and its version details.  The engine is under 4 MB.
 - **Installs with a wizard or silently.**  The wizard has Inno Setup's pages and texts.  `/SILENT`, `/VERYSILENT`, `/DIR`, `/TASKS`, `/LOG` and the rest are Inno Setup's switches, with its exit codes.  An installation that fails or is cancelled is undone.
 - **Uninstalls.**  `unins000.exe` in the installation folder removes what was installed, with the same switches.
 - **Speaks 29 languages.**  English and Inno Setup's 28 official translations, right-to-left ones included.  A script can add a message file of its own.

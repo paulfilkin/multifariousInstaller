@@ -116,7 +116,7 @@
   that are empty), and then itself and the installation folder, in the installation's language.  `/SILENT` asks
   nothing, `/VERYSILENT` shows nothing, and `/SUPPRESSMSGBOXES` and `/NORESTART` are accepted.  Exit code 0
   when uninstalled, 2 when the answer was No, 1 when the installation's record is missing or damaged.  A file that
-  can't be deleted is left and the rest still goes.  An installation for all users is not made yet.
+  can't be deleted is left and the rest still goes.
 - `unins000.exe /HELP` and `/?` list the uninstaller's switches and remove nothing.  Before, the switch was passed
   over and the uninstaller asked its question, as one Inno Setup made does.
 - An installer installs over an installation Inno Setup made and takes it over: the same folder, Start menu folder,
@@ -129,14 +129,13 @@
   for it, in the installer's languages, right-to-left ones included.  The pages are Windows' own controls: they scale
   with the monitor, work from the keyboard and are read by a screen reader.  Setup ends with Inno Setup's exit codes:
   0 installed, 2 cancelled before installing, 5 cancelled while installing, 4 failed, 1 not started.  `/LANG=name`
-  chooses the language.  Setup doesn't yet install for all users: it names the reason and ends with exit code 1.
+  chooses the language.
 - `/CHECKPAGES="folder"` on an installer saves a picture of every page of its wizard and a list of each page's
   controls with the names a screen reader is given, and installs nothing.
 - The setup library installs from an installer's data: `[InstallDelete]`, the files, the shortcuts, the registry
   entries, the uninstall entry with Inno Setup's values, `unins000.exe` and a record of what was installed
   (`unins000.mfi`), then `[Run]`.  A failure or a cancel puts everything back as it was.  A second installation finds
-  the first one's folder, Start menu folder, tasks and language.  A script with `[Code]` or a `Check` is not
-  installed yet.
+  the first one's folder, Start menu folder, tasks and language.
 - A script without `ArchitecturesInstallIn64BitMode` is a compile error.  Inno Setup would install it in 32-bit mode,
   which is not supported.
 - The setup engine is published with NativeAOT.  It finds the installer's data in its own file and checks all of it
@@ -144,7 +143,6 @@
 - The setup library compiles a script into one setup exe: the engine with the script's icon and version details,
   followed by the script, its languages' texts and its files, compressed.  A source file that is missing, a wildcard
   that finds nothing and a missing `AppName`, `AppVersion` or `DefaultDirName` are errors with the script's line.
-  Only the tests use the compiler yet.
 - The setup library reads a script: the preprocessor, the sections and their parameters, the `[Setup]` directives and
   the constants.  Anything in a script that isn't supported is an error with its file and line, and every error in the
   script is given, not only the first.
