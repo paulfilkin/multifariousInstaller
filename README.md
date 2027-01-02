@@ -115,9 +115,13 @@ An installer made here takes the switches an installer Inno Setup made takes:
 
 [Installing and uninstalling](Docs/Installing%20and%20uninstalling.md) has every switch, what a silent installation does where a wizard would ask, the exit codes, and the uninstaller's.
 
+## Installing it
+
+Each release is an installer on the [Releases](https://github.com/paulfilkin/multifariousInstaller/releases) page, made by multifariousInstaller itself.  It installs the application and `mic.exe` for you alone, asks for no administrator rights, and needs no .NET on the computer.  It is not signed yet, so Windows SmartScreen may warn about it.  Until the first release is there, build the programs from source.
+
 ## Building from source
 
-There is no release yet, so the programs are built from source.  You need Windows 10 or 11 on x64, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Visual Studio 2022 or its Build Tools with "Desktop development with C++", which NativeAOT needs to link the setup engine.  The programs use no NuGet packages; the tests use three.  The application needs the .NET 10 Desktop Runtime where it runs, which the SDK includes.  `mic.exe` and the installers need no .NET.
+You need Windows 10 or 11 on x64, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), 10.0.114 or later, and Visual Studio 2022 or its Build Tools with "Desktop development with C++", which NativeAOT needs to link the setup engine.  The programs use no NuGet packages; the tests use three.  Published as below, the application needs the .NET 10 Desktop Runtime where it runs, which the SDK includes.  `mic.exe` and the installers need no .NET.
 
 ```powershell
 git clone https://github.com/paulfilkin/multifariousInstaller.git
@@ -127,7 +131,7 @@ git clone https://github.com/paulfilkin/multifariousInstaller.git
 cd multifariousInstaller
 ```
 
-The application, with the setup engine and the message files beside it:
+The application, with `mic.exe`, the setup engine and the message files beside it:
 
 ```powershell
 dotnet publish multifariousInstaller\multifariousInstaller.csproj -c Release
@@ -137,7 +141,7 @@ dotnet publish multifariousInstaller\multifariousInstaller.csproj -c Release
 multifariousInstaller\bin\Release\net10.0-windows\win-x64\publish\multifariousInstaller.exe
 ```
 
-The command-line compiler, in a folder a build tool can be pointed at:
+The command-line compiler without the application, in a folder a build tool can be pointed at:
 
 ```powershell
 dotnet publish cli\multifariousInstaller.Cli.csproj -c Release
@@ -157,7 +161,7 @@ The solution has four projects and the tests.  `multifariousInstaller\` is the a
 
 ## Status
 
-multifariousInstaller is at version 0.1.0 and has no release yet.  It is built for the scripts of multifarious's own projects, and is tested against them.  It runs on Windows 10 and 11, x64.
+The [changelog](Docs/CHANGELOG_multifariousInstaller.md) has what each version does.  multifariousInstaller is built for the scripts of multifarious's own projects, and is tested against them.  It runs on Windows 10 and 11, x64.
 
 Not built yet:
 

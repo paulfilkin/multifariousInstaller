@@ -19,7 +19,9 @@ multifariousInstaller.sln
 multifariousInstaller\            the application: WPF, net10.0-windows
   App.xaml(.cs)                   start-up order and the command line (CommandLine)
   MainWindow.xaml(.cs)            top bar, body, status bar; the script, its commands and the menu; Compile, Stop and going to an error; zoom; window placement
+  multifariousInstaller.iss       the script of this program's own installer (TDD 13)
   Core\Log.cs                     the log, %LocalAppData%\multifariousInstaller\Logs
+  Core\SelfCheck.cs               --check: the published program checks itself, mic.exe and the engine (TDD 9.2)
   Resources\Strings.resx          every interface string
   Resources\multifariousInstaller.ico   the program's icon, the About window's mark and the setup engine's icon (TDD 8.1)
   Ui\ThemeManager.cs, ThemeFonts.cs, Theme.xaml, Themes\   palettes, styles, type
@@ -100,8 +102,9 @@ tests\multifariousInstaller.Tests\   unit tests for the library and the command-
   TestInstaller.cs                a folder in the temporary folder for a test that compiles; the stand-in engine
   TestInstallation.cs             folders and a registry key of a test's own, for a test that installs
   BundledFiles.sha256             each bundled file's SHA-256
-global.json                       sets the test runner to Microsoft.Testing.Platform
-ThirdPartyNotices.txt             what is bundled, its version and its licence
+Directory.Build.props             for every project: no path of the build computer in a released program (TDD 13)
+global.json                       sets the test runner to Microsoft.Testing.Platform, and the oldest SDK that will do
+ThirdPartyNotices.txt             what is bundled, its version and its licence, and .NET's
 Docs\Design\TDD_multifariousInstaller.md
 Docs\Design\Artwork\              the icon's source: Make-Icon.ps1, with the SVG and the PNG it draws (TDD 8.1)
 Docs\CHANGELOG_multifariousInstaller.md
@@ -121,7 +124,7 @@ The interface files under `Ui\` came from vocabula and are kept close to it.  A 
 dotnet build multifariousInstaller.sln -c Debug -v minimal --nologo
 ```
 
-0 errors.  One warning until the .NET SDK is updated: NU1903 on the engine (TDD 12).  No other warning is acceptable.
+0 errors and 0 warnings.  Warning NU1903 on the engine means an SDK with a runtime older than 10.0.14: update it, and make no installer for release with it (TDD 12).  `global.json` refuses an SDK older than 10.0.114.
 
 The tests (TDD 9.1):
 
@@ -141,7 +144,7 @@ The installation and uninstallation tests install into folders under the tempora
 
 The wizard's window and the uninstaller's are checked by their pictures.  With `MFI_PAGES` naming a folder, the `/CHECKPAGES` tests keep each run's pictures and `pages.txt` there, in a folder named for the language and scale (`uninstall-` before them for the uninstaller's, `installmode-` for the question of who to install for, and `allusers-` for the script that installs for all users), with the sample installer beside them.  Look at the pictures, in English and Arabic at 100 % and 150 %, after a change to anything in `engine\Ui\`.  They show a folder in the profile of whoever ran them, so they stay out of the repository.
 
-On GitHub the "Build and test" check builds the solution in Release with warnings as errors, then runs the tests (`.github\workflows\ci.yml`).  That file, `CONTRIBUTING.md` and `Docs\Working with Git.md` are written by Designated Driver from the answers in `.github\designated-driver.json`.  Its Check doesn't notice a project added later: when the projects change, change the answers and those files together, and run `DesignatedDriver.exe --check <folder>` to confirm it finds no difference.  `release.yml` differs on purpose: it publishes the engine project.
+On GitHub the "Build and test" check builds the solution in Release with warnings as errors, then runs the tests (`.github\workflows\ci.yml`).  That file, `CONTRIBUTING.md` and `Docs\Working with Git.md` are written by Designated Driver from the answers in `.github\designated-driver.json`.  Its Check doesn't notice a project added later: when the projects change, change the answers and those files together, and run `DesignatedDriver.exe --check <folder>` to confirm it finds no difference.  There is no release workflow (below).
 
 The engine, as it goes into installers:
 
@@ -159,11 +162,11 @@ dotnet publish cli\multifariousInstaller.Cli.csproj -c Release
 cli\bin\Release\net10.0\win-x64\publish\mic.exe /?
 ```
 
-That one command publishes the engine too and copies it beside `mic.exe`, where the message files are: the folder is what a build tool is pointed at.  It must publish with no trim or AOT warning, which is the check that the reader and the compiler compile with NativeAOT.  `mic.exe` from a build that is not a publish has no engine beside it and ends with exit code 1.
+That one command publishes the engine too and copies it beside `mic.exe`, where the message files are, with the licences: the folder is what a build tool is pointed at.  It must publish with no trim or AOT warning, which is the check that the reader and the compiler compile with NativeAOT.  `mic.exe` from a build that is not a publish has no engine beside it and ends with exit code 1.
 
 The tests of a signed uninstaller (TDD 7.1) sign with a stand-in, so they don't show that Windows finds a signature good.  After a change to `setup\Package\PeImage.cs`, or to how the compiler or setup writes the uninstaller, check one by hand: `mic --write-uninstaller=<file>`, sign it, `mic --signed-uninstaller=<file>`, sign the installer, install, and read both files with `Get-AuthenticodeSignature`.  A self-signed certificate made in memory for `Set-AuthenticodeSignature` is enough, and is never saved: Windows then reports `UnknownError`, a root it doesn't trust, for a signature that fits the file, and `HashMismatch` for one that doesn't.
 
-The application looks for the engine beside itself too (TDD 8.5), and publishing it puts it there:
+The application looks for the engine beside itself too (TDD 8.5), and publishing it puts it there, with `mic.exe` and the licences, so the folder is the whole product:
 
 ```
 dotnet publish multifariousInstaller\multifariousInstaller.csproj -c Release
@@ -177,7 +180,7 @@ dotnet run --project multifariousInstaller -- --engine engine\bin\Release\net10.
 
 An installer's own switches for checking (TDD 9.2): `/CHECKPAGES="<folder>"` saves a picture of the language dialog, of the question of who to install for where the script has it asked, of every page of the wizard and of a `/SILENT` installation's window in the folder, with `pages.txt` listing each page's controls in Tab order and the name a screen reader is given, and installs nothing; `/LANG=<name>` chooses the language and `/CHECKSCALE=<percent>` the scale.  An uninstaller (`unins000.exe` beside its `unins000.mfi`) takes `/CHECKPAGES` and `/CHECKSCALE` too: one picture of its window, in the record's language, and nothing removed.  `/CHECKRUNNING="<file>"` has the engine, or any copy of it, stay open with no window shown, for the test of closing and starting again: it asks Windows to start it again, adds `started`, `closed` or `ended` with its process's number to the file, and ends when the file is deleted or after two minutes.
 
-The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`, a script's path to open it, `--line <n>` to go to a line of it, `--engine <file>` for the setup engine, and `--show <find|replace|goto|layer|compile|error|about|message>`.  Check pictures go in `multifariousInstaller\shots\` (untracked):
+The application's command line (TDD 9.2): `--screenshot <file.png>`, `--a11y-report <file.txt>`, `--size <WxH>`, `--scale <n>`, `--theme <light|dark|system>`, `--high-contrast`, `--language <code>`, `--zoom <percent>`, `--settings <file>`, a script's path to open it, `--line <n>` to go to a line of it, `--engine <file>` for the setup engine, `--show <find|replace|goto|layer|compile|error|about|message>`, and `--check` (below, releases).  Check pictures go in `multifariousInstaller\shots\` (untracked):
 
 ```
 dotnet run --no-build --project multifariousInstaller\multifariousInstaller.csproj -- --screenshot multifariousInstaller\shots\main-light.png --theme light tests\multifariousInstaller.Tests\Scripts\Code.iss --show replace
@@ -204,7 +207,22 @@ Copy-Item Docs\Design\Artwork\multifariousInstaller.ico multifariousInstaller\Re
 
 The SVG and the PNG beside the script are committed with it; the `.ico` it writes there is ignored.  Publish the engine and run the tests with `MFI_ENGINE` set afterwards, and look at the wizard's pictures of a script that names no icon.
 
-The version is `<Version>` in `multifariousInstaller\multifariousInstaller.csproj`, `engine\multifariousInstaller.Engine.csproj` and `cli\multifariousInstaller.Cli.csproj`.  There is no release process yet.
+The version is `<Version>` in `multifariousInstaller\multifariousInstaller.csproj`, `engine\multifariousInstaller.Engine.csproj` and `cli\multifariousInstaller.Cli.csproj`, and is written out on four lines of `multifariousInstaller\multifariousInstaller.iss`.  A test compares them.
+
+### Releases
+
+A release is an installer that this program makes of itself, for one person, with .NET in it (TDD 13).  The release tool makes it, with the version, the changelog's date, the tag and the GitHub release: none of those by hand, and no workflow on a tag.  It runs these steps, and they can be run by hand to check a change to the script, a project file or `--check`:
+
+```
+dotnet publish multifariousInstaller\multifariousInstaller.csproj -c Release -r win-x64 --self-contained true
+multifariousInstaller\bin\Release\net10.0-windows\win-x64\publish\multifariousInstaller.exe --check
+multifariousInstaller\bin\Release\net10.0-windows\win-x64\publish\mic.exe /O<folder> multifariousInstaller\multifariousInstaller.iss
+```
+
+- The application is a Windows program, so a terminal doesn't wait for `--check` or show what it prints: start it with its output sent to a file, and read the exit code.
+- Empty the publish folder first: a publish leaves the files of the one before, and the installer takes everything in it.
+- The release tool has one compiler for every project.  Point it at the `mic.exe` just published, and back afterwards.
+- Try an installation with a copy of the script outside the repository that has another `AppId`, name and folder, as for any real script (below).
 
 ## Working rules for this project
 
@@ -245,7 +263,8 @@ The version is `<Version>` in `multifariousInstaller\multifariousInstaller.cspro
 - A script that drives an installer passes its switches as a list (`ProcessStartInfo.ArgumentList`), never as one string put together with quotes inside it.  A string built that way in PowerShell lost `/DIR` and `/LOG` (31 December 2026), and the installer installed into its default folder in the profile.  Check that the log, or the folder, is where it was asked for before the next step.
 - A script whose `[Code]` ends a running program by name (`taskkill /IM`) ends the real one too.  A copy made for a check has another program name, mutex and settings folder as well as another `AppId`, and its desktop and start-up shortcuts moved into its own folder.
 - An uninstaller's question is asked by its copy in the temporary folder, after the script's `InitializeUninstall` (TDD 5.3).  So a check that answers No leaves a copy there too.
-- The tests reference `cli\`, so a warning in that project's build fails `dotnet test -p:TreatWarningsAsErrors=true`.  Its `PublishAot` is set only while publishing for that reason: set always, it brings NU1903 into the tests' build (seen 31 December 2026).
+- The tests reference `cli\`, so a warning in that project's build fails `dotnet test -p:TreatWarningsAsErrors=true`.  Its `PublishAot` is set only while publishing for that reason: set always, it brings a warning about the NativeAOT compiler's package into the tests' build (NU1903, seen 31 December 2026 with SDK 10.0.100).
+- A project published from another one is published with `Exec` and `dotnet publish`, never the `MSBuild` task: restored and published in one run, `mic.exe` came out without NativeAOT when an ordinary build had restored the project before (seen 2 January 2027).
 - Windows' resource functions rewrite the end of a program, so the compiler sets the icon and version details before it adds the installer's data, never after.
 - A program started from the Claude desktop app's terminal sees a redirected `%AppData%`.  Use `--settings <file>` with a scratch file there, and never write the real settings from it.
 - The shell Claude runs commands in, in the Claude desktop app, has a private copy of the registry under `HKCU` (seen 31 December 2026).  An installer or a test run from it writes its uninstall entry and its keys there, and the real registry is left alone.  It could not see an uninstall entry written by an installer run from a person's own terminal, though it saw the files.  So a check from that shell that an entry is there, has gone or is unchanged is a check of the copy: run `reg query` in the person's terminal for the real one.

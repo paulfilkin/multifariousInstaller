@@ -146,3 +146,4 @@ multifariousInstaller.exe C:\Work\Sample\SampleNotes.iss
 | A script's path | Opens the script |
 | `--line <n>` | Goes to that line of it |
 | `--engine <file>` | Uses that setup engine, in place of the one beside the program.  For a build that was not published, which has none |
+| `--check` | Shows nothing, and ends with exit code 0 when the application, `mic.exe` and the setup engine beside it work, or 1 when one doesn't.  It compiles a small script with each in the temporary folder, and deletes what it made |

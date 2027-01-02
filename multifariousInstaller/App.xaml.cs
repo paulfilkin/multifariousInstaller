@@ -13,6 +13,15 @@ public partial class App : Application
         base.OnStartup(e);
 
         var args = CommandLine.Parse(e.Args);
+
+        // --check: the program checks itself and what is beside it, and shows nothing, a message box included.
+        if (args.Check)
+        {
+            Log.Enabled = false;
+            Shutdown(SelfCheck.Run());
+            return;
+        }
+
         // The accessibility report runs like a screenshot, writing its file instead of a picture.
         var output = args.Screenshot ?? args.Report;
         var screenshot = output is not null;
@@ -124,7 +133,7 @@ public partial class App : Application
 /// <c>--size 1280x820</c> and <c>--scale 2</c> for the picture, <c>--theme light|dark|system</c>,
 /// <c>--high-contrast</c>, <c>--language code</c>, <c>--zoom 125</c>, and <c>--settings file</c>.  Besides them,
 /// <c>--engine file</c> names the setup engine for a build that has none beside it, and <c>--line 12</c> the line to
-/// go to in the script named.
+/// go to in the script named.  <c>--check</c> is for the release: the published program checks itself and ends.
 /// </summary>
 public sealed record CommandLine
 {
@@ -153,6 +162,9 @@ public sealed record CommandLine
     /// <summary>The line to go to in the script named (<c>--line 12</c>), counted from 1.</summary>
     public int? Line { get; init; }
 
+    /// <summary>The program checks itself and ends (<see cref="SelfCheck"/>).</summary>
+    public bool Check { get; init; }
+
     /// <summary>Scripts named on the command line.</summary>
     public IReadOnlyList<string> Files { get; init; } = [];
 
@@ -164,6 +176,7 @@ public sealed record CommandLine
         int width = 1280, height = 820;
         double? scale = null, zoom = null;
         ThemeChoice? theme = null;
+        var check = false;
         for (var i = 0; i < a.Length; i++)
         {
             var next = i + 1 < a.Length ? a[i + 1] : null;
@@ -176,6 +189,7 @@ public sealed record CommandLine
                 case "--engine" when next is not null: engine = a[++i]; break;
                 case "--line" when next is not null && int.TryParse(next, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 1:
                     line = n; i++; break;
+                case "--check": check = true; break;
                 case "--high-contrast": ThemeManager.ForceHighContrast = true; break;
                 case "--language" when next is not null: language = a[++i]; break;
                 case "--zoom" when next is not null && double.TryParse(next.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var z) && z is >= 50 and <= 300:
@@ -193,6 +207,6 @@ public sealed record CommandLine
                     break;
             }
         }
-        return new CommandLine { Screenshot = screenshot, Report = report, Width = width, Height = height, Scale = scale, Theme = theme, Language = language, Zoom = zoom, Settings = settings, Show = show, Engine = engine, Line = line, Files = files };
+        return new CommandLine { Screenshot = screenshot, Report = report, Width = width, Height = height, Scale = scale, Theme = theme, Language = language, Zoom = zoom, Settings = settings, Show = show, Engine = engine, Line = line, Check = check, Files = files };
     }
 }

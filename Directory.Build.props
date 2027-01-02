@@ -1,0 +1,15 @@
+<Project>
+
+  <!-- For every project here.  A released program holds no path of the computer it was built on (TDD 13): left alone,
+       a program names the full path of its debug file, and the setup engine is the front of every installer.  Release
+       only, so that a debugger finds the sources of a development build. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+  </PropertyGroup>
+
+  <!-- The same for what NativeAOT links, the engine and mic.exe: the debug file's name alone. -->
+  <ItemGroup>
+    <LinkerArg Include="/PDBALTPATH:%25_PDB%25" />
+  </ItemGroup>
+
+</Project>

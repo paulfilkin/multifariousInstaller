@@ -587,6 +587,17 @@ public class PublishedCompilerTests
         Assert.True(File.Exists(Path.Combine(beside, CompilerRun.EngineName)), "The setup engine is not beside the compiler.");
         Assert.True(File.Exists(Path.Combine(beside, "Default.isl")), "Default.isl is not beside the compiler.");
 
+        // The licences are published with it (TDD 11), and neither program holds the full path of its debug file,
+        // which has the folder names of the computer it was built on (TDD 13).
+        Assert.All(["LICENSE", "ThirdPartyNotices.txt", @"DotNet\LICENSE.TXT", @"DotNet\THIRD-PARTY-NOTICES.TXT"],
+            file => Assert.True(File.Exists(Path.Combine(beside, file)), $"{file} is not beside the compiler."));
+        Assert.All([compiler!, Path.Combine(beside, CompilerRun.EngineName)], program =>
+        {
+            var text = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(program));
+            Assert.Contains($"{Path.GetFileNameWithoutExtension(program)}.pdb", text);
+            Assert.DoesNotMatch(@"[A-Za-z]:\\[^\x00-\x1f""<>|]*\.pdb", text);
+        });
+
         using var test = TestInstaller.Sample();
         var elsewhere = Directory.CreateDirectory(test.Path("Elsewhere")).FullName;
 

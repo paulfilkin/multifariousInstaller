@@ -8,18 +8,23 @@ mic [switches] <script.iss>
 
 ## Getting it
 
+`mic.exe` is installed with the application, in the same folder: `%LocalAppData%\Programs\multifariousInstaller` unless you chose another.  See [Getting started](Getting%20started.md#install-the-programs).
+
+To build it from source without the application:
+
 ```powershell
 dotnet publish cli\multifariousInstaller.Cli.csproj -c Release
 ```
 
-The folder it makes is `cli\bin\Release\net10.0\win-x64\publish\`.  Point a build tool at that folder, or copy the folder whole:
+The folder that makes is `cli\bin\Release\net10.0\win-x64\publish\`.  Point a build tool at that folder, or copy the folder whole:
 
 | File | What it is |
 |---|---|
 | `mic.exe` | The compiler.  It needs no .NET where it runs |
 | `multifariousInstaller.Engine.exe` | The setup engine, which every installer is a copy of |
 | `Default.isl` and `Languages\` | Inno Setup's message files |
-| `ThirdPartyNotices.txt` | Whose those files are, and their licence |
+| `LICENSE` | multifariousInstaller's licence |
+| `ThirdPartyNotices.txt`, `DotNet\` | What is included from others, with its licences: Inno Setup's message files, and .NET |
 
 `mic.exe` looks for the engine and the message files beside itself and nowhere else.  Without the engine it ends with exit code 1.
 
