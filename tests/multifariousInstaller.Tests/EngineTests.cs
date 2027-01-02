@@ -310,7 +310,7 @@ public class EngineTests
             Assert.True(Gone(test.Path("App")), "The installation folder was not removed.");
 
             // The copy itself stays in the temporary folder, for a later uninstaller to clear.
-            var copy = Assert.Single(Directory.GetDirectories(temporary, "mfi-uninstall-*"));
+            var copy = Assert.Single(Copies(temporary));
             Assert.Equal([Path.Combine(copy, "unins000.exe")], Directory.GetFiles(copy));
 
             // A second installation's uninstaller clears it, once it has ended.
@@ -319,7 +319,7 @@ public class EngineTests
             Assert.Equal(0, Run(test.Path(@"App\unins000.exe"), "/VERYSILENT /SUPPRESSMSGBOXES", temporary));
             Assert.True(Gone(test.Path("App")), "The installation folder was not removed.");
             Assert.False(Directory.Exists(copy));
-            Assert.True(Deletable(Path.Combine(Assert.Single(Directory.GetDirectories(temporary, "mfi-uninstall-*")), "unins000.exe")), "The copy did not end.");
+            Assert.True(Deletable(Path.Combine(Assert.Single(Copies(temporary)), "unins000.exe")), "The copy did not end.");
         }
         finally
         {
@@ -552,7 +552,7 @@ public class EngineTests
             Assert.Contains("   Uninstall started: ", removed[0]);
             Assert.Contains(removed, line => line.EndsWith("   Deleted " + Path.Combine(app, "Notes.txt")));
             Assert.EndsWith("   Exit code 0", removed[^1]);
-            Assert.True(Deletable(Path.Combine(Assert.Single(Directory.GetDirectories(temporary, "mfi-uninstall-*")), "unins000.exe")), "The copy did not end.");
+            Assert.True(Deletable(Path.Combine(Assert.Single(Copies(temporary)), "unins000.exe")), "The copy did not end.");
         }
         finally
         {
@@ -716,7 +716,7 @@ public class EngineTests
             using (var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(entryPath)) Assert.Null(entry);
 
             // Each copy has ended, so the test's folder can go.
-            foreach (var copy in Directory.GetDirectories(temporary, "mfi-uninstall-*"))
+            foreach (var copy in Copies(temporary))
                 Assert.True(Deletable(Path.Combine(copy, "unins000.exe")), "A copy did not end.");
         }
         finally
@@ -859,7 +859,7 @@ public class EngineTests
             Assert.Equal(0, Run(Path.Combine(app, "unins000.exe"), "/VERYSILENT /SUPPRESSMSGBOXES", temporary));
             Assert.True(Gone(app));
             using (var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(entryPath)) Assert.Null(entry);
-            foreach (var copy in Directory.GetDirectories(temporary, "mfi-uninstall-*"))
+            foreach (var copy in Copies(temporary))
                 Assert.True(Deletable(Path.Combine(copy, "unins000.exe")), "A copy did not end.");
         }
         finally
@@ -1035,6 +1035,11 @@ public class EngineTests
             : []));
         return true;
     }
+
+    /// <summary>The folders of the copies uninstallers left (TDD 5.3): in the temporary folder they were run with, or
+    /// in Windows' own when the tests, and so the uninstallers, have administrator rights.</summary>
+    private static string[] Copies(string temporary) =>
+        Directory.GetDirectories(TemporaryFolders.ForThisProgram.Restricted ? TemporaryFolders.ForThisProgram.Parent : temporary, Uninstaller.CopyPrefix + "*");
 
     /// <summary>Whether a program's file can be opened for writing within a few seconds, which it can't while the
     /// program runs.</summary>

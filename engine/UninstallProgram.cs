@@ -134,19 +134,20 @@ internal static class UninstallProgram
     /// reports.</summary>
     private static int First(UninstallRecord record, string uninstaller, SetupCommandLine line, string[] arguments)
     {
-        var temporary = Path.GetTempPath();
+        var temporary = TemporaryFolders.ForThisProgram;
         Uninstaller.ClearCopies(temporary);
 
         Process? started = null;
         try
         {
-            // The copy starts in the temporary folder: a program that started in the installation folder would
-            // keep that folder from being removed.
-            var start = new ProcessStartInfo(Uninstaller.Copy(uninstaller, temporary))
+            // The copy starts in its own folder: a program that started in the installation folder would keep that
+            // folder from being removed, and anybody can put files in the temporary folder.
+            var copied = Uninstaller.Copy(uninstaller, temporary);
+            var start = new ProcessStartInfo(copied)
             {
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
-                WorkingDirectory = temporary,
+                WorkingDirectory = Path.GetDirectoryName(copied),
             };
             foreach (var argument in arguments) start.ArgumentList.Add(argument);
             start.ArgumentList.Add($"/{SetupCommandLine.CopyOfSwitch}={uninstaller}");

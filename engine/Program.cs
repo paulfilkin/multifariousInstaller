@@ -122,7 +122,7 @@ internal static class Program
         if (!line.VerySilent && !Windows.Register()) return Stop(line, EngineTexts.CannotStart);
 
         // What earlier uninstallers left in the temporary folder: a program can't delete its own file (TDD 5.3).
-        Uninstaller.ClearCopies(Path.GetTempPath());
+        Uninstaller.ClearCopies(TemporaryFolders.ForThisProgram);
 
         bool allUsers;
         Language language;
