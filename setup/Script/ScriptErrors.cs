@@ -1,10 +1,11 @@
 namespace MultifariousInstaller.Setup.Script;
 
 /// <summary>
-/// Every error the script reader and the compiler give, with its id and its text.  The texts are English and are all
-/// here, so they can move to resources in one step when they are translated.  Each names the feature, and its
-/// <see cref="Origin"/> the file and line.  Ids: 0xx the file, 1xx the preprocessor, 2xx sections and parameters, 3xx
-/// <c>[Setup]</c>, 4xx constants, 5xx <c>Tasks</c> and <c>Check</c>, 6xx message files and languages, 7xx the compiler.
+/// Every error the script reader and the compiler give, and the compiler's warnings, each with its id and its text.
+/// The texts are English and are all here, so they can move to resources in one step when they are translated.  Each
+/// names the feature, and its <see cref="Origin"/> the file and line.  Ids: 0xx the file, 1xx the preprocessor, 2xx
+/// sections and parameters, 3xx <c>[Setup]</c>, 4xx constants, 5xx <c>Tasks</c> and <c>Check</c>, 6xx message files
+/// and languages, 7xx the compiler.
 /// </summary>
 internal static class ScriptErrors
 {
@@ -241,6 +242,10 @@ internal static class ScriptErrors
 
     public static ScriptError UninstallerOverOther(string uninstaller) =>
         new("MI723", new Origin(uninstaller, 0), "The uninstaller can't be written over this file: it is the script, a file the script installs, the setup engine or the installer.");
+
+    /// <summary>A warning: the installer is made.</summary>
+    public static ScriptError NoPublisher(Origin at) =>
+        new("MI724", at, "[Setup] has no AppPublisher. The installer's version details have no company name.");
 
     // [Code] (TDD 4.6)
 

@@ -100,6 +100,8 @@ Read, and different from Inno Setup:
 - **`WizardStyle`** changes nothing.  The wizard has one look.
 - **`MinVersion` and `ArchitecturesAllowed`** are not yet checked when setup starts.
 - **`OutputDir`** is `Output` beside the script when the script has none, and **`OutputBaseFilename`** is `mysetup`.  Prefixes such as `userdocs:` are not supported.
+- **`VersionInfoVersion`** is the setup exe's file version.  A script without it gets `AppVersion`, where that is one to four numbers: `AppVersion=1.2.3` gives 1.2.3.0.  Inno Setup gives 0.0.0.0, and so does a version such as `1.2.3-beta` here.
+- **`AppPublisher`** is the setup exe's company name as well.  A script without it compiles with a warning.  Inno Setup's `VersionInfoCompany` is not supported.
 - **`SetupIconFile`** is an `.ico` file.  Without it an installer has multifariousInstaller's own icon.
 
 ## Constants

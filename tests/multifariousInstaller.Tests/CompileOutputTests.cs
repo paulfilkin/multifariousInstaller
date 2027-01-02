@@ -87,6 +87,44 @@ public class CompileOutputTests
     }
 
     [Fact]
+    public void AWarning_ComesJustBeforeTheInstaller_AndCarriesItsPlace()
+    {
+        using var test = TestInstaller.Empty();
+        var script = test.Write("Sample.iss", """
+            [Setup]
+            AppName=Sample Notes
+            AppVersion=1.2.3
+            AppPublisher=
+            DefaultDirName={autopf}\Sample Notes
+            ArchitecturesInstallIn64BitMode=x64compatible
+            """);
+
+        var ran = Run(script);
+
+        Assert.Equal(CompileEnd.Made, ran.Run.End);
+        Assert.Empty(ran.Run.Errors);
+        var warning = Assert.Single(ran.Run.Warnings);
+        Assert.Equal(new OutputLine(OutputKind.Warning, $"{script}(4): Warning: {warning.Message}", warning), ran.Lines[^2]);
+        Assert.Equal(OutputKind.Installer, ran.Lines[^1].Kind);
+        Assert.DoesNotContain(ran.Lines, line => line.IsProblem);
+    }
+
+    [Fact]
+    public void AWarning_IsGivenBesideErrors_AndNotCountedWithThem()
+    {
+        using var test = TestInstaller.Empty();
+        var script = test.Write("Wrong.iss", Wrong);
+        test.Write(@"Parts\Shared.iss", Shared);
+
+        var ran = Run(script);
+
+        var warning = Assert.Single(ran.Run.Warnings);
+        Assert.Equal(new OutputLine(OutputKind.Warning, $"{script}: Warning: {warning.Message}", warning), ran.Lines[1]);
+        Assert.DoesNotContain(warning, ran.Run.Errors);
+        Assert.Equal("3 errors. No installer is made.", ran.Lines[^1].Text);
+    }
+
+    [Fact]
     public void AScriptThatDoesNotCompile_GivesEachErrorWithItsFileAndLine_AndHowMany()
     {
         using var test = TestInstaller.Empty();
@@ -100,9 +138,10 @@ public class CompileOutputTests
         Assert.Equal(3, ran.Run.Errors.Count);
         NoInstaller(test);
 
-        // The script, a line to an error, and how many.
+        // The script, its warning, a line to an error, and how many.
         Assert.Equal(OutputKind.Compiling, ran.Lines[0].Kind);
-        var errors = ran.Lines.Skip(1).SkipLast(1).ToList();
+        Assert.Equal(OutputKind.Warning, ran.Lines[1].Kind);
+        var errors = ran.Lines.Skip(2).SkipLast(1).ToList();
         Assert.Equal(3, errors.Count);
         Assert.All(errors, line => Assert.Equal(OutputKind.Error, line.Kind));
         Assert.All(errors, line => Assert.True(line.IsProblem));
@@ -202,6 +241,7 @@ public class CompileOutputTests
     [InlineData(OutputKind.Progress, false)]
     [InlineData(OutputKind.Installer, false)]
     [InlineData(OutputKind.Uninstaller, false)]
+    [InlineData(OutputKind.Warning, false)]
     [InlineData(OutputKind.Error, true)]
     [InlineData(OutputKind.Problem, true)]
     public void ErrorsAndProblems_AreWhatACommandLineCompilerWritesToItsErrorOutput(OutputKind kind, bool problem) =>

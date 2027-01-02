@@ -515,7 +515,7 @@ public partial class MainWindow : Window
         Log.Info($"The compile ended: {run.End}.");
         SetStatus(run.End switch
         {
-            CompileEnd.Made => string.Format(Strings.Status_Made, Path.GetFileName(run.Installer)),
+            CompileEnd.Made => string.Format(run.Warnings.Count > 0 ? Strings.Status_MadeWithWarnings : Strings.Status_Made, Path.GetFileName(run.Installer)),
             CompileEnd.NotCompiled when run.Errors.Count == 1 => Strings.Status_OneError,
             CompileEnd.NotCompiled => string.Format(CultureInfo.CurrentCulture, Strings.Status_Errors, run.Errors.Count),
             CompileEnd.Cancelled => Strings.Status_Stopped,

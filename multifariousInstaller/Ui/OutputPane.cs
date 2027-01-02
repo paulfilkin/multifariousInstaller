@@ -12,8 +12,8 @@ namespace MultifariousInstaller.Ui;
 
 /// <summary>
 /// The compiler's output, below the script editor (TDD 8.5).  Its lines are the ones the command-line compiler
-/// prints (<see cref="CompileOutput"/>), a line to a row in the code font.  Enter or a double-click on an error asks
-/// to go to it; Ctrl+C copies the rows selected, and Copy all of them.  The header shows how far a compile has got
+/// prints (<see cref="CompileOutput"/>), a line to a row in the code font.  Enter or a double-click on an error or a
+/// warning asks to go to it; Ctrl+C copies the rows selected, and Copy all of them.  The header shows how far a compile has got
 /// with a way to stop it, then what can be done with the installer it made.
 /// </summary>
 public sealed class OutputPane : Border
@@ -81,7 +81,7 @@ public sealed class OutputPane : Border
         ShowButtons(compiling: false, made: false);
     }
 
-    /// <summary>An error in the list was chosen, with Enter or a double-click.</summary>
+    /// <summary>An error or a warning in the list was chosen, with Enter or a double-click.</summary>
     public event Action<ScriptError>? ErrorChosen;
 
     /// <summary>Whether choosing an error leads anywhere, which the window knows: one about the setup engine or the
@@ -144,12 +144,14 @@ public sealed class OutputPane : Border
         var item = new ListBoxItem { Content = new TextBlock { Text = line.Text, TextWrapping = TextWrapping.Wrap }, Tag = line };
         item.SetResourceReference(Control.FontFamilyProperty, "CodeFont");
         item.SetResourceReference(Control.FontSizeProperty, "CodeSize");
-        // A problem is in the colour for errors, and its words tell it apart without the colour.
+        // A problem is in the colour for errors and a warning in its own, and their words tell them apart without it.
+        var warning = line.Kind == OutputKind.Warning;
         if (line.IsProblem) item.SetResourceReference(Control.ForegroundProperty, "Danger");
+        else if (warning) item.SetResourceReference(Control.ForegroundProperty, "Warning");
         AutomationProperties.SetName(item, line.Text);
         if (line.Error is { } error && Leads(error))
         {
-            var tip = string.Format(CultureInfo.CurrentCulture, Strings.Output_GoToError, Strings.Key_Enter);
+            var tip = string.Format(CultureInfo.CurrentCulture, warning ? Strings.Output_GoToWarning : Strings.Output_GoToError, Strings.Key_Enter);
             item.ToolTip = tip;
             AutomationProperties.SetHelpText(item, tip);
         }
@@ -173,7 +175,7 @@ public sealed class OutputPane : Border
     public void End(CompileRun run)
     {
         ShowButtons(compiling: false, made: run.End == CompileEnd.Made);
-        if (_list.Items.OfType<ListBoxItem>().FirstOrDefault(item => ((OutputLine)item.Tag).Error is not null) is not { } first) return;
+        if (_list.Items.OfType<ListBoxItem>().FirstOrDefault(item => ((OutputLine)item.Tag).Kind == OutputKind.Error) is not { } first) return;
         _list.SelectedItem = first;
         _list.ScrollIntoView(first);
     }

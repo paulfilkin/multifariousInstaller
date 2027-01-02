@@ -78,7 +78,7 @@ Compile is the triangle in the top bar, the menu's Compile, and Ctrl+F9.
 1. The script is saved first, because the compiler reads the file.  A script that has never been saved is asked about, and nothing is compiled if you cancel.
 2. The compile runs on another thread.  The editor stays usable, but a change made while it runs is not in the installer.
 3. While it runs, the button is Stop.  Stop cancels the compile, and no new installer is made, whole or part.  One from an earlier compile is left as it was.  The compile ends within a moment.
-4. The status bar reports the result: the installer made, or how many errors there were.
+4. The status bar reports the result: the installer made, with or without warnings, or how many errors there were.
 
 The installer goes where the script puts it: the `Output` folder beside the script, unless `OutputDir` names another.  What the script names is found from the script's own folder.
 
@@ -107,6 +107,8 @@ Double-click an error, or press Enter on it once the keyboard is in the output, 
 - **An error in the script in the window** moves the caret to its line, with a pointer beside the line's number until the caret leaves the line or the text changes.
 - **An error in a file the script includes** opens that file at the line, in a window of its own.  The script that was compiled stays where it is, with its output.
 - **An error about the script as a whole**, such as a directive that is missing, has no line and gives the keyboard to the editor.
+
+A warning is in a colour of its own, as `file(line): Warning: message`, and is gone to in the same way.  It doesn't stop the installer being made.  There is one: a script with no `AppPublisher`, whose installer has no company name in its version details.
 
 ## Zoom and themes
 

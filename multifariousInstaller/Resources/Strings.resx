@@ -158,6 +158,7 @@ The details are in the log.</value></data>
   <data name="Output_Close" xml:space="preserve"><value>Close the output</value></data>
   <data name="Output_Resize" xml:space="preserve"><value>Resize the output</value></data>
   <data name="Output_GoToError" xml:space="preserve"><value>{0} goes to the error</value></data>
+  <data name="Output_GoToWarning" xml:space="preserve"><value>{0} goes to the warning</value></data>
   <data name="Output_RunFailed" xml:space="preserve"><value>The installer could not be started.
 
 {0}</value></data>
@@ -171,6 +172,7 @@ The details are in the log.</value></data>
   <data name="Status_Compiling" xml:space="preserve"><value>Compiling {0}…</value></data>
   <data name="Status_Stopping" xml:space="preserve"><value>Stopping the compile…</value></data>
   <data name="Status_Made" xml:space="preserve"><value>Installer made: {0}</value></data>
+  <data name="Status_MadeWithWarnings" xml:space="preserve"><value>Installer made, with warnings: {0}</value></data>
   <data name="Status_OneError" xml:space="preserve"><value>1 error. No installer was made.</value></data>
   <data name="Status_Errors" xml:space="preserve"><value>{0} errors. No installer was made.</value></data>
   <data name="Status_Stopped" xml:space="preserve"><value>Compile stopped. No installer was made.</value></data>

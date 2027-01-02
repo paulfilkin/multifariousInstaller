@@ -2,6 +2,12 @@
 
 ## 0.1.0 - unreleased
 
+- An installer's file version comes from `AppVersion` when its script has no `VersionInfoVersion`, where that is one to
+  four numbers: `AppVersion=1.2.3` gives 1.2.3.0.  Before, it was 0.0.0.0, which is Inno Setup's default and still what
+  a version such as `1.2.3-beta` gives.
+- A compile warns when a script has no `AppPublisher`, since the installer then has no company name in its version
+  details.  The installer is made all the same, and the exit code is 0.  `mic.exe` prints the warning to its output, and
+  the application shows it in its output and in the status bar.
 - An installer can carry a signed uninstaller.  `mic --write-uninstaller=<file>` writes the script's uninstaller to be
   signed, and `mic --signed-uninstaller=<file>` makes the installer with it: setup installs the file that was signed,
   byte for byte.  A file with no signature, or that isn't the uninstaller of the script and the setup engine, stops the

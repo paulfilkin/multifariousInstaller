@@ -339,6 +339,39 @@ public class CompilerRunTests
     }
 
     [Fact]
+    public void AWarning_GoesToTheOutput_AndTheExitCodeIs0()
+    {
+        // The script has no AppPublisher.
+        using var test = WithDefined();
+        var script = test.Path("Defined.iss");
+        var warning = $"{script}: Warning: [Setup] has no AppPublisher. The installer's version details have no company name.";
+
+        var ran = Run(script);
+        Assert.Equal(0, ran.ExitCode);
+        Assert.Empty(ran.Errors);
+        Assert.Equal(warning, ran.Output[^2]);
+        Assert.StartsWith("Installer: ", ran.Output[^1]);
+
+        // Writing the uninstaller has it too: that is the same program with the same details.
+        var written = Run("--write-uninstaller=" + test.Path("unins000.exe"), script);
+        Assert.Equal(0, written.ExitCode);
+        Assert.Empty(written.Errors);
+        Assert.Equal(3, written.Output.Length);
+        Assert.Equal(warning, written.Output[1]);
+
+        // Quiet leaves it out, and quiet progress too.
+        var quiet = Run("/Q", script);
+        Assert.Equal(0, quiet.ExitCode);
+        Assert.Empty(quiet.Output);
+        Assert.Empty(quiet.Errors);
+        var progress = Run("/Qp", script);
+        Assert.Equal(0, progress.ExitCode);
+        Assert.NotEmpty(progress.Output);
+        Assert.All(progress.Output, line => Assert.StartsWith("Compressing: ", line));
+        Assert.Empty(progress.Errors);
+    }
+
+    [Fact]
     public void ADefine_TheOutputFolder_AndTheOutputName_ChangeWhatIsMade()
     {
         using var test = WithDefined();
