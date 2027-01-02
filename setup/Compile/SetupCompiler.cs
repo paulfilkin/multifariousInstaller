@@ -24,6 +24,14 @@ public sealed record CompileRequest(string Script, string Engine)
 
     /// <summary>A file name, without <c>.exe</c>, that takes the place of the script's <c>OutputBaseFilename</c>.</summary>
     public string? OutputName { get; init; }
+
+    /// <summary>A file to write the script's uninstaller to, so it can be signed (TDD 7.1).  Every check of a compile
+    /// is made, and no installer is.</summary>
+    public string? WriteUninstaller { get; init; }
+
+    /// <summary>The script's uninstaller once it is signed, whose signature the installer is made with (TDD 7.1).
+    /// Left out, the uninstaller is installed without one.</summary>
+    public string? SignedUninstaller { get; init; }
 }
 
 /// <summary>How far compiling has got: how many of the files' bytes are compressed, of how many.</summary>
@@ -36,7 +44,11 @@ public readonly record struct CompileProgress(long Done, long Total)
 /// <summary>What compiling gave: the installer's path, or the errors.  There is no installer when there is an error.</summary>
 public sealed record CompileResult(string? Installer, IReadOnlyList<ScriptError> Errors)
 {
-    public bool Succeeded => Installer is not null;
+    /// <summary>The uninstaller's path, when that was asked for in place of an installer
+    /// (<see cref="CompileRequest.WriteUninstaller"/>).</summary>
+    public string? Uninstaller { get; init; }
+
+    public bool Succeeded => Installer is not null || Uninstaller is not null;
 }
 
 /// <summary>
@@ -56,12 +68,18 @@ public static class SetupCompiler
 
     private const string CompilerPrefix = "compiler:";
 
+    /// <summary>After the name of what is being made, until it is whole.</summary>
+    private const string Unfinished = ".tmp";
+
     /// <param name="progress">Told how far the compressing has got.  The reports come from more than one thread, one
     /// at a time, and never go backwards.</param>
     /// <exception cref="OperationCanceledException">Cancelled.  No installer is left, whole or part.</exception>
     public static CompileResult Compile(CompileRequest request, IProgress<CompileProgress>? progress = null,
         CancellationToken cancellation = default)
     {
+        if (request.WriteUninstaller is not null && request.SignedUninstaller is not null)
+            throw new ArgumentException("The uninstaller is written to be signed, or an installer made with the signed one, not both at once.", nameof(request));
+
         cancellation.ThrowIfCancellationRequested();
 
         var read = ScriptReader.Read(request.Script, request.Defines);
@@ -107,23 +125,39 @@ public static class SetupCompiler
         var (files, folders) = SourceFiles.Find(script, errors);
         CheckEngine(request.Engine, errors);
 
-        var temporary = output + ".tmp";
         if (output is not null)
         {
-            foreach (var file in files.Where(file => Same(file.FullPath, output) || Same(file.FullPath, temporary)))
+            foreach (var file in files.Where(file => Same(file.FullPath, output) || Same(file.FullPath, output + Unfinished)))
                 errors.Add(ScriptErrors.OutputAmongSources(script.Files[file.Packaged.Entry].Origin, file.FullPath));
         }
+
+        var uninstaller = request.WriteUninstaller is null ? null : Path.GetFullPath(request.WriteUninstaller);
+        if (uninstaller is not null)
+        {
+            string?[] others = [script.File, Path.GetFullPath(request.Engine), output, .. files.Select(file => file.FullPath)];
+            if (others.Any(other => other is not null && (Same(other, uninstaller) || Same(other, uninstaller + Unfinished))))
+                errors.Add(ScriptErrors.UninstallerOverOther(uninstaller));
+        }
+
+        var signed = request.SignedUninstaller is null ? null : SignedUninstaller(Path.GetFullPath(request.SignedUninstaller), errors);
 
         if (errors.Count > 0 || output is null || loaded.Languages is null) return new CompileResult(null, errors);
 
         var total = files.Sum(file => file.Packaged.Size);
-        progress?.Report(new CompileProgress(0, total));
+        if (uninstaller is null) progress?.Report(new CompileProgress(0, total));
 
+        var made = uninstaller ?? output;
+        var temporary = made + Unfinished;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-            File.Copy(request.Engine, temporary, overwrite: true);
-            File.SetAttributes(temporary, FileAttributes.Normal);
+            Directory.CreateDirectory(Path.GetDirectoryName(made)!);
+
+            // The engine's image alone: a signature on the engine is the engine's, and wouldn't fit what is made here.
+            using (var engine = new FileStream(request.Engine, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var copy = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                if (!PeImage.CopyImage(engine, copy)) return new CompileResult(null, [ScriptErrors.EngineNotUsable(request.Engine)]);
+            }
 
             try
             {
@@ -131,7 +165,7 @@ public static class SetupCompiler
             }
             catch (Win32Exception error)
             {
-                return new CompileResult(null, [ScriptErrors.ResourcesNotSet(output, error.Message)]);
+                return new CompileResult(null, [ScriptErrors.ResourcesNotSet(made, error.Message)]);
             }
 
             using (var stream = new FileStream(temporary, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -141,13 +175,25 @@ public static class SetupCompiler
                 var end = PeImage.End(stream);
                 if (end is null) return new CompileResult(null, [ScriptErrors.EngineNotUsable(request.Engine)]);
                 stream.SetLength(end.Value);
-                stream.Position = end.Value;
 
-                PackageWriter.Write(stream, script, loaded.Languages, files, folders,
-                    progress is null ? null : done => progress.Report(new CompileProgress(done, total)), cancellation);
+                // What is there now is the uninstaller too (TDD 5.3).  With the signature on it, it must be the file
+                // that was signed: setup puts the two together in the same way.
+                if (signed is var (signature, bytes))
+                {
+                    using var own = new MemoryStream();
+                    if (!PeImage.CopyImage(stream, own, signature) || !own.GetBuffer().AsSpan(0, (int)own.Length).SequenceEqual(bytes))
+                        return new CompileResult(null, [ScriptErrors.UninstallerDiffers(Path.GetFullPath(request.SignedUninstaller!))]);
+                }
+
+                if (uninstaller is null)
+                {
+                    stream.Position = end.Value;
+                    PackageWriter.Write(stream, script, loaded.Languages, files, folders, signed?.Signature,
+                        progress is null ? null : done => progress.Report(new CompileProgress(done, total)), cancellation);
+                }
             }
 
-            File.Move(temporary, output, overwrite: true);
+            File.Move(temporary, made, overwrite: true);
         }
         catch (SourceFileException error)
         {
@@ -155,7 +201,9 @@ public static class SetupCompiler
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return new CompileResult(null, [ScriptErrors.OutputNotWritten(output, error.Message)]);
+            return new CompileResult(null, [uninstaller is null
+                ? ScriptErrors.OutputNotWritten(output, error.Message)
+                : ScriptErrors.UninstallerNotWritten(uninstaller, error.Message)]);
         }
         finally
         {
@@ -170,8 +218,28 @@ public static class SetupCompiler
             }
         }
 
+        if (uninstaller is not null) return new CompileResult(null, []) { Uninstaller = uninstaller };
+
         progress?.Report(new CompileProgress(total, total));
         return new CompileResult(output, []);
+    }
+
+    /// <summary>The signed uninstaller's signature and all its bytes, or null with an error added.  Whether it is the
+    /// uninstaller of this script can't be known until that one is made.</summary>
+    private static (ProgramSignature Signature, byte[] Bytes)? SignedUninstaller(string path, List<ScriptError> errors)
+    {
+        try
+        {
+            var bytes = File.ReadAllBytes(path);
+            if (PeImage.Signature(new MemoryStream(bytes)) is { } signature) return (signature, bytes);
+            errors.Add(ScriptErrors.UninstallerNotSigned(path));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            errors.Add(ScriptErrors.SignedUninstallerNotRead(path, error.Message));
+        }
+
+        return null;
     }
 
     /// <summary>The installer's full path, or null with an error added.</summary>
@@ -239,7 +307,7 @@ public static class SetupCompiler
         try
         {
             using var stream = new FileStream(engine, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (PeImage.End(stream) != stream.Length) errors.Add(ScriptErrors.EngineNotUsable(Path.GetFullPath(engine)));
+            if (PeImage.End(stream) != stream.Length && PeImage.Signature(stream) is null) errors.Add(ScriptErrors.EngineNotUsable(Path.GetFullPath(engine)));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

@@ -570,6 +570,66 @@ public class EngineTests
     }
 
     /// <summary>
+    /// The published engine with a signed uninstaller (TDD 5.3): installed silently into the test's folder from an
+    /// installer that is signed too, it is the file that was signed, byte for byte, and so is the copy it runs
+    /// from the temporary folder when it uninstalls.  The signatures are stand-ins, so this shows the bytes and not
+    /// that Windows trusts them.  It is a real installation, as the silent one above is: its uninstall entry is in
+    /// the registry of whoever runs the test, and the test removes it whatever happens.
+    /// </summary>
+    [Fact]
+    public void ThePublishedEngine_InstallsASignedUninstaller_WhichUninstalls()
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Empty();
+        var id = "multifariousInstaller.Tests." + Guid.NewGuid().ToString("N");
+        var temporary = Directory.CreateDirectory(test.Path("Temp")).FullName;
+        var app = test.Path("App");
+        test.Write("Notes.txt", "notes");
+        var script = test.Write("Signed.iss", $$"""
+            [Setup]
+            AppId={{id}}
+            AppName=Sample Notes Signed
+            AppVersion=1.2.3
+            DefaultDirName={autopf}\{{id}}
+            ArchitecturesInstallIn64BitMode=x64compatible
+            PrivilegesRequired=lowest
+            OutputBaseFilename=SampleNotesSigned
+
+            [Files]
+            Source: "Notes.txt"; DestDir: "{app}"; Flags: ignoreversion
+            """);
+
+        var written = test.Compile(script, change: request => request with { Engine = engine!, WriteUninstaller = test.Path("unins000.exe") });
+        Assert.True(written.Succeeded, string.Join(Environment.NewLine, written.Errors));
+        var signed = File.ReadAllBytes(TestSignature.SignFile(written.Uninstaller!));
+        var result = test.Compile(script, change: request => request with { Engine = engine!, SignedUninstaller = written.Uninstaller });
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        var installer = TestSignature.SignFile(result.Installer!);
+
+        try
+        {
+            Assert.Equal(0, Check(installer));
+            Assert.Equal(0, Run(installer, $"/VERYSILENT /SUPPRESSMSGBOXES /DIR=\"{app}\" /LOG=\"{test.Path("setup.log")}\"", temporary));
+            Assert.Equal(signed, File.ReadAllBytes(Path.Combine(app, "unins000.exe")));
+
+            Assert.Equal(0, Run(Path.Combine(app, "unins000.exe"), "/VERYSILENT /SUPPRESSMSGBOXES", temporary));
+            Assert.True(Gone(app), "The installation folder was not removed.");
+            using (var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(UninstallEntry.KeyPath(id))) Assert.Null(entry);
+
+            var copy = Path.Combine(Assert.Single(Copies(temporary)), "unins000.exe");
+            Assert.True(Deletable(copy), "The copy did not end.");
+            Assert.Equal(signed, File.ReadAllBytes(copy));
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallEntry.KeyPath(id), throwOnMissingSubKey: false);
+        }
+    }
+
+    /// <summary>
     /// The published engine with a script's code (TDD 4.6): the sample <c>Code.iss</c>, given an id, a registry key
     /// and a mutex made for this run, installed very silently into the test's folder with <c>/DIR</c> and
     /// uninstalled, with the events read from the two logs.  So the interpreter, its imports from Windows'

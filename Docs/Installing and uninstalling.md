@@ -210,6 +210,7 @@ An uninstaller Inno Setup made has no `/HELP`: it passes the switch over and uni
 - **An upgrade adds to the record.**  There is never a second uninstaller.
 - **The exit code comes back when the installation is removed**, before the uninstaller's own file and folder go.  A deployment tool that checks the folder the moment `unins000.exe` ends can still find it there for a second or so.
 - **Two files** make the uninstaller: `unins000.exe` and its record, `unins000.mfi`.  Without the record nothing can be uninstalled, and the uninstaller reports that and ends with exit code 1.
+- **A signature** is on `unins000.exe` when the installer was made with a signed uninstaller ([Signing](Compiling%20from%20the%20command%20line.md#signing)), and then on the copy it runs from the temporary folder too.  Otherwise neither has one, even where the installer itself is signed.
 
 ## Over an installation Inno Setup made
 

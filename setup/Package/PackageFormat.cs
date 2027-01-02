@@ -10,7 +10,7 @@ namespace MultifariousInstaller.Setup.Package;
 /// length of the contents list, and a SHA-256;</item>
 /// <item>the files, as one stream cut into blocks of 16 MB, each block compressed on its own with Brotli;</item>
 /// <item>the contents list, compressed with Brotli: the script's model, each language's texts, the files with their
-/// lengths, and each block's length.</item>
+/// lengths, each block's length, and the uninstaller's signature where there is one.</item>
 /// </list>
 /// The SHA-256 is of everything after the heading followed by the heading's first 32 bytes, so a change anywhere in
 /// the data shows.  An installer always carries the engine it was made with, so the layout can change with the
@@ -18,7 +18,7 @@ namespace MultifariousInstaller.Setup.Package;
 /// </summary>
 internal static class PackageFormat
 {
-    public const int Version = 1;
+    public const int Version = 2;
 
     public const int HeadingLength = 64;
 

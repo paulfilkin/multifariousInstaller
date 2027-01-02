@@ -16,6 +16,10 @@ public enum OutputKind
     /// <summary>The installer that was made, with its size and the time taken.</summary>
     Installer,
 
+    /// <summary>The uninstaller that was written to be signed, in place of an installer, with its size and the time
+    /// taken.</summary>
+    Uninstaller,
+
     /// <summary>One error in the script, as <c>file(line): message</c>.</summary>
     Error,
 
@@ -35,7 +39,7 @@ public readonly record struct OutputLine(OutputKind Kind, string Text, ScriptErr
 /// <summary>How a compile ended.</summary>
 public enum CompileEnd
 {
-    /// <summary>An installer was made.</summary>
+    /// <summary>An installer was made, or the uninstaller written where that was asked for.</summary>
     Made,
 
     /// <summary>The script doesn't compile.</summary>
@@ -53,7 +57,11 @@ public enum CompileEnd
 
 /// <summary>A compile as it ended, with the installer's path when one was made and the script's errors when it
 /// doesn't compile.</summary>
-public sealed record CompileRun(CompileEnd End, string? Installer, IReadOnlyList<ScriptError> Errors);
+public sealed record CompileRun(CompileEnd End, string? Installer, IReadOnlyList<ScriptError> Errors)
+{
+    /// <summary>The uninstaller's path, when that was written in place of an installer.</summary>
+    public string? Uninstaller { get; init; }
+}
 
 /// <summary>
 /// A compile with its output (TDD 7.3): the lines the command-line compiler prints and the application shows, which
@@ -61,7 +69,11 @@ public sealed record CompileRun(CompileEnd End, string? Installer, IReadOnlyList
 /// </summary>
 public static class CompileOutput
 {
-    public const string Cancelled = "Cancelled. No installer is made.";
+    private const string NoInstaller = "No installer is made.";
+    private const string NoUninstaller = "No uninstaller is written.";
+
+    public const string Cancelled = "Cancelled. " + NoInstaller;
+    public const string CancelledUninstaller = "Cancelled. " + NoUninstaller;
 
     public static string EngineMissing(string engine) =>
         $"The setup engine, {Path.GetFileName(engine)}, is not beside this program in {Path.GetDirectoryName(engine)}. Every installer is made from it.";
@@ -73,14 +85,19 @@ public static class CompileOutput
     public static string Made(string installer, long bytes, TimeSpan taken) =>
         string.Create(CultureInfo.InvariantCulture, $"Installer: {installer} ({bytes:N0} bytes, {taken.TotalSeconds:0.0} s)");
 
-    public static string NotMade(int errors) =>
-        errors == 1 ? "1 error. No installer is made." : $"{errors} errors. No installer is made.";
+    public static string Written(string uninstaller, long bytes, TimeSpan taken) =>
+        string.Create(CultureInfo.InvariantCulture, $"Uninstaller: {uninstaller} ({bytes:N0} bytes, {taken.TotalSeconds:0.0} s)");
+
+    /// <param name="uninstaller">The uninstaller was asked for, and not an installer.</param>
+    public static string NotMade(int errors, bool uninstaller = false) =>
+        (errors == 1 ? "1 error. " : $"{errors} errors. ") + (uninstaller ? NoUninstaller : NoInstaller);
 
     public static string Failed(string reason) => $"The compiler failed. {reason}";
 
     /// <summary>
     /// Compiles, and gives each line of the output as it comes: the script, the compressing at each tenth, then the
-    /// installer, or every error and how many there were.
+    /// installer, or every error and how many there were.  Where the uninstaller is asked for in place of an installer,
+    /// nothing is compressed, and the uninstaller's line comes last.
     /// </summary>
     /// <param name="line">Given each line.  The lines for the compressing come from the threads doing the work, one
     /// at a time; the others from the thread that called.</param>
@@ -97,6 +114,7 @@ public static class CompileOutput
 
         line(new OutputLine(OutputKind.Compiling, Compiling(request.Script)));
         var taken = Stopwatch.StartNew();
+        var uninstaller = request.WriteUninstaller is not null;
 
         CompileResult result;
         try
@@ -105,7 +123,7 @@ public static class CompileOutput
         }
         catch (OperationCanceledException)
         {
-            line(new OutputLine(OutputKind.Problem, Cancelled));
+            line(new OutputLine(OutputKind.Problem, uninstaller ? CancelledUninstaller : Cancelled));
             return new CompileRun(CompileEnd.Cancelled, null, []);
         }
         catch (Exception error)
@@ -118,8 +136,14 @@ public static class CompileOutput
         if (!result.Succeeded)
         {
             foreach (var error in result.Errors) line(new OutputLine(OutputKind.Error, error.ToString(), error));
-            line(new OutputLine(OutputKind.Problem, NotMade(result.Errors.Count)));
+            line(new OutputLine(OutputKind.Problem, NotMade(result.Errors.Count, uninstaller)));
             return new CompileRun(CompileEnd.NotCompiled, null, result.Errors);
+        }
+
+        if (result.Uninstaller is not null)
+        {
+            line(new OutputLine(OutputKind.Uninstaller, Written(result.Uninstaller, new FileInfo(result.Uninstaller).Length, taken.Elapsed)));
+            return new CompileRun(CompileEnd.Made, null, []) { Uninstaller = result.Uninstaller };
         }
 
         line(new OutputLine(OutputKind.Installer, Made(result.Installer!, new FileInfo(result.Installer!).Length, taken.Elapsed)));

@@ -201,6 +201,7 @@ public class CompileOutputTests
     [InlineData(OutputKind.Compiling, false)]
     [InlineData(OutputKind.Progress, false)]
     [InlineData(OutputKind.Installer, false)]
+    [InlineData(OutputKind.Uninstaller, false)]
     [InlineData(OutputKind.Error, true)]
     [InlineData(OutputKind.Problem, true)]
     public void ErrorsAndProblems_AreWhatACommandLineCompilerWritesToItsErrorOutput(OutputKind kind, bool problem) =>

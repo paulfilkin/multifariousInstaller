@@ -215,5 +215,5 @@ Each of these stops the compile, with its line where it has one:
 - `[Types]`, `[Components]`, `[Dirs]`, `[INI]`, and `[Registry]` value types other than `string` and `none`;
 - licence and information pages, a password, and the user details page;
 - encryption and disk spanning;
-- signing from the script (`SignTool`): sign an installer after it is built;
+- signing from the script (`SignTool`, `SignedUninstaller` and `SignedUninstallerDir`): sign an installer after it is built, and its uninstaller as [Signing](Compiling%20from%20the%20command%20line.md#signing) explains;
 - 32-bit and ARM64 setup programs.  An installer made here is x64, and runs on ARM64 through Windows' emulation.

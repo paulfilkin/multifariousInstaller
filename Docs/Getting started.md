@@ -117,7 +117,7 @@ The wizard shows the pages the script calls for.  For this one: Select Destinati
 
 This is a real installation.  It puts the file in your own Programs folder, makes a Start menu folder, and adds Sample Notes to Windows' list of installed apps.
 
-An installer made here is not signed, so Windows SmartScreen may warn before it runs one that has been downloaded.  Sign an installer you mean to give to other people, after it is built.
+An installer made here is not signed, so Windows SmartScreen may warn before it runs one that has been downloaded.  Sign an installer you mean to give to other people, after it is built.  [Signing](Compiling%20from%20the%20command%20line.md#signing) explains how to have its uninstaller signed too.
 
 To install without the wizard:
 

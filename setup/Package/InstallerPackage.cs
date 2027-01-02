@@ -38,6 +38,7 @@ public sealed class InstallerPackage : IDisposable
         Languages = contents.Languages;
         Files = contents.Files;
         Folders = contents.Folders;
+        UninstallerSignature = contents.UninstallerSignature;
     }
 
     /// <summary>The script's model.  The paths of the script and the files it includes are relative to the script's
@@ -52,6 +53,10 @@ public sealed class InstallerPackage : IDisposable
 
     /// <summary>The empty folders setup makes.</summary>
     public IReadOnlyList<PackagedFolder> Folders { get; }
+
+    /// <summary>The signature setup puts on the uninstaller (TDD 5.3), or null when the installer was made without a
+    /// signed one.</summary>
+    internal ProgramSignature? UninstallerSignature { get; }
 
     /// <summary>
     /// Looks for an installer's data in a setup exe and checks it.
