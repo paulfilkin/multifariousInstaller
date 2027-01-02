@@ -89,8 +89,10 @@ The output opens below the editor when a compile starts.  Its lines are the ones
 ```
 Compiling C:\Work\Sample\SampleNotes.iss
 Compressing: 100 %
-Installer: C:\Work\Sample\Output\SampleNotesSetup.exe (3,581,357 bytes, 0.2 s)
+Installer: C:\Work\Sample\Output\SampleNotesSetup.exe (3,868,584 bytes, 0.2 s)
 ```
+
+Your size and time will differ.
 
 - **While a compile runs** the header has a progress bar, the percentage and Stop.
 - **Once an installer is made** it has **Run the installer**, which starts it, and **Show in folder**, which opens its folder in Explorer with the file selected.

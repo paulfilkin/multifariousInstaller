@@ -98,10 +98,10 @@ To its output:
 ```
 Compiling C:\Work\Sample\SampleNotes.iss
 Compressing: 100 %
-Installer: C:\Work\Sample\Output\SampleNotesSetup.exe (3,581,357 bytes, 0.2 s)
+Installer: C:\Work\Sample\Output\SampleNotesSetup.exe (3,868,584 bytes, 0.2 s)
 ```
 
-`Compressing` is printed each time the compressing passes another tenth.  With `--write-uninstaller` nothing is compressed, and the last line is `Uninstaller:` with that file.
+Your size and time will differ.  `Compressing` is printed each time the compressing passes another tenth.  With `--write-uninstaller` nothing is compressed, and the last line is `Uninstaller:` with that file.
 
 A script with no `AppPublisher` has a warning just before the last line.  The installer is made and the exit code is 0:
 

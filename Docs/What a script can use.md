@@ -120,7 +120,7 @@ Read, and different from Inno Setup:
 
 - Names are not case-sensitive.
 - A constant can sit inside another: `{param:Dir|{autopf}\Sample Notes}`.
-- The `auto` constants are one person's folders in an installation for one person, which is the only kind built so far.  `{autopf}` is that person's own Programs folder.
+- The `auto` constants are one person's folders in an installation for one person, and everyone's in one for all users.  `{autopf}` is that person's own Programs folder, or Program Files.  One person has a single Programs folder, whatever number follows `autopf`.
 - `{tmp}` is a folder of setup's own, made when it is first used and removed when setup ends.  It is in the temporary folder, or in `{win}\Temp` when setup has administrator rights.  Other users can then read and run what is in it, and only administrators can change it.
 - A `{cm:Name}` must have a text in every language of the script.
 

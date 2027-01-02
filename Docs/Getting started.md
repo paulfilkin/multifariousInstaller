@@ -82,10 +82,10 @@ Press Compile, the triangle in the top bar, or Ctrl+F9.  The output opens below 
 ```
 Compiling C:\Work\Sample\SampleNotes.iss
 Compressing: 100 %
-Installer: C:\Work\Sample\Output\SampleNotesSetup.exe (3,581,357 bytes, 0.2 s)
+Installer: C:\Work\Sample\Output\SampleNotesSetup.exe (3,868,584 bytes, 0.2 s)
 ```
 
-The installer goes where the script puts it: the `Output` folder beside the script, unless `OutputDir` names another.  An installer that is already there is replaced only when the compile succeeds.
+Your size and time will differ.  The installer goes where the script puts it: the `Output` folder beside the script, unless `OutputDir` names another.  An installer that is already there is replaced only when the compile succeeds.
 
 If the script has mistakes, they are listed together, and the first is selected.  Double-click an error to go to its line, or press F6 until the keyboard is in the output and then Enter.
 

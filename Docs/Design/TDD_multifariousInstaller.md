@@ -29,7 +29,7 @@ Inno Setup features the scripts don't use: `[Types]`, `[Components]`, `[Dirs]`, 
 | Packages | None in the application, the engine or the library.  The tests project has three (section 9.1) |
 | Targets | Windows 10 and 11, x64 (and ARM64 through Windows' x64 emulation) |
 
-The engine is published with NativeAOT so an installer needs no .NET runtime on the computer it runs on.  With the wizard and the installation code it publishes at 3.1 MB (31 December 2026; 1.9 MB with the reader of an installer's data alone, 0.75 MB before that).  With the uninstaller and silent installation it is 3,290,624 bytes, with the Pascal subset 3,498,496, with its icon (section 8.1) 3,575,296, and with a language dialog that follows a change of scale (section 5.1) 3,575,808.  The working estimate for the finished engine was 3 MB.  The engine has its own manifest: common controls version 6, per-monitor DPI awareness, long paths, and `asInvoker` (section 5.4).
+The engine is published with NativeAOT so an installer needs no .NET runtime on the computer it runs on.  With the wizard and the installation code it publishes at 3.1 MB (31 December 2026; 1.9 MB with the reader of an installer's data alone, 0.75 MB before that).  With the uninstaller and silent installation it is 3,290,624 bytes, with the Pascal subset 3,498,496, with its icon (section 8.1) 3,575,296, and with a language dialog that follows a change of scale (section 5.1) 3,575,808.  On 2 January 2027, with running programs closed, installing for all users and a signed uninstaller, it is 3,863,040.  The working estimate for the finished engine was 3 MB.  The engine has its own manifest: common controls version 6, per-monitor DPI awareness, long paths, and `asInvoker` (section 5.4).
 
 ## 3. Repository layout
 
