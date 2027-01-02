@@ -49,6 +49,8 @@
     <!-- The project's icon, which the application and the setup engine both have (TDD 8.1), for the test of its
          sizes and of what the compiler leaves of it in an installer. -->
     <None Include="..\..\multifariousInstaller\Resources\multifariousInstaller.ico" Link="Icon\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- multifariousInstaller's own installer script, and the project files whose version it repeats (TDD 13). -->
+    <None Include="..\..\multifariousInstaller\multifariousInstaller.iss;..\..\multifariousInstaller\multifariousInstaller.csproj;..\..\engine\multifariousInstaller.Engine.csproj;..\..\cli\multifariousInstaller.Cli.csproj" Link="Product\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

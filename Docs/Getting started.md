@@ -1,19 +1,26 @@
 # Getting started
 
-This page takes you from nothing to an installer you have made and run: what you need, building the programs, a first script, compiling it, and installing and uninstalling what it makes.
-
-## What you need
-
-- Windows 10 or 11, x64.
-- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
-- Visual Studio 2022, or its Build Tools, with the "Desktop development with C++" workload.  The setup engine is published with NativeAOT, which needs it to link.
-- Git, to fetch the source.
+This page takes you from nothing to an installer you have made and run: getting the programs, a first script, compiling it, and installing and uninstalling what it makes.
 
 Inno Setup is not needed, to build the programs or to use them.
 
+## Install the programs
+
+You need Windows 10 or 11, x64.  Each release on the [Releases](https://github.com/paulfilkin/multifariousInstaller/releases) page has one file to download and run, `multifariousInstallerSetup-` with the version.  It installs for you alone, in `%LocalAppData%\Programs\multifariousInstaller` unless you choose another folder, and asks for no administrator rights.  The application is then in the Start menu, and `mic.exe`, the command-line compiler, is in the same folder.  Nothing else is needed: .NET is included.
+
+The installer is not signed yet, so Windows SmartScreen may warn before it runs.
+
+Uninstalling leaves your settings in `%AppData%\multifariousInstaller` and the logs in `%LocalAppData%\multifariousInstaller`.
+
+Until the first release is there, build the programs as below.  Otherwise go on to [a first script](#a-first-script).
+
 ## Build the programs
 
-There is no release yet, so the programs are built from source.
+To build them from source you need:
+
+- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), 10.0.114 or later.
+- Visual Studio 2022, or its Build Tools, with the "Desktop development with C++" workload.  The setup engine is published with NativeAOT, which needs it to link.
+- Git, to fetch the source.
 
 ```powershell
 git clone https://github.com/paulfilkin/multifariousInstaller.git
@@ -27,21 +34,24 @@ cd multifariousInstaller
 dotnet publish multifariousInstaller\multifariousInstaller.csproj -c Release
 ```
 
-That one command publishes the setup engine too and puts it beside the application.  The folder it makes is `multifariousInstaller\bin\Release\net10.0-windows\win-x64\publish\`:
+That one command publishes `mic.exe` and the setup engine too and puts them beside the application.  The folder it makes is `multifariousInstaller\bin\Release\net10.0-windows\win-x64\publish\`:
 
 | File | What it is |
 |---|---|
 | `multifariousInstaller.exe`, with its `.dll` and `.json` files | The application |
+| `mic.exe` | The command-line compiler |
 | `multifariousInstaller.Engine.exe` | The setup engine.  Every installer is a copy of it with a script's files added |
 | `Default.isl` and `Languages\` | Inno Setup's message files: the texts an installer shows, in English and 28 other languages |
-| `ThirdPartyNotices.txt` | Whose those files are, and their licence |
+| `LICENSE` | multifariousInstaller's licence |
+| `ThirdPartyNotices.txt`, `DotNet\` | What is included from others, with its licences: Inno Setup's message files, and .NET |
 
-The folder can be copied anywhere.  Keep its files together: the application looks for the engine and the message files beside itself and nowhere else.  The application needs the .NET 10 Desktop Runtime on the computer it runs on, which the SDK includes.  `mic.exe` and the installers need no .NET.
+The folder can be copied anywhere.  Keep its files together: the application and `mic.exe` look for the engine and the message files beside themselves and nowhere else.  The application needs the .NET 10 Desktop Runtime on the computer it runs on, which the SDK includes.  With `-r win-x64 --self-contained true` added to the command, .NET goes in the folder and the application needs none, as in a release.  `mic.exe` and the installers need no .NET.
 
-Two things can go wrong with the publish:
+Three things can go wrong with the publish:
 
+- **`A compatible .NET SDK was not found`**.  The SDK is older than 10.0.114.  Install the newest .NET 10 SDK and publish again.
 - **`'vswhere.exe' is not recognized`** at the link step.  Visual Studio's installer folder is not on `PATH`.  Add `C:\Program Files (x86)\Microsoft Visual Studio\Installer` to `PATH` and publish again.
-- **Warning NU1903** names the NativeAOT compiler's package.  An SDK that publishes with .NET runtime 10.0.0 gives it, because that runtime has a known fault in the decoder the engine unpacks files with.  Build installers you mean to release with an updated SDK.
+- **Warning NU1903** names the NativeAOT compiler's package.  An SDK that publishes with a .NET runtime older than 10.0.14 gives it, because that runtime has a known fault in the decoder the engine unpacks files with.  Update the SDK before you build installers you mean to release.
 
 ## A first script
 
@@ -97,14 +107,10 @@ If the script has mistakes, they are listed together, and the first is selected.
 
 ### From a terminal
 
-A build or release tool compiles with `mic.exe`, which is published on its own:
+A build or release tool compiles with `mic.exe`, which is beside the application.  Installed in the folder setup suggests:
 
 ```powershell
-dotnet publish cli\multifariousInstaller.Cli.csproj -c Release
-```
-
-```powershell
-cli\bin\Release\net10.0\win-x64\publish\mic.exe C:\Work\Sample\SampleNotes.iss
+& "$env:LocalAppData\Programs\multifariousInstaller\mic.exe" C:\Work\Sample\SampleNotes.iss
 ```
 
 It prints the same three lines and ends with exit code 0.  [Compiling from the command line](Compiling%20from%20the%20command%20line.md) has its switches.

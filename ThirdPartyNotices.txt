@@ -1,8 +1,8 @@
 multifariousInstaller - third-party notices
 ===========================================
 
-multifariousInstaller is under the MIT licence (LICENSE).  It includes the files below, which are not part of
-multifariousInstaller and stay under their own licence.
+multifariousInstaller is under the MIT licence (LICENSE).  It includes what is listed below, which is not part of
+multifariousInstaller and stays under its own licence.
 
 
 Inno Setup message files
@@ -21,3 +21,17 @@ translators, who are named at the top of the file.
 These files hold the texts an installer shows: the wizard's pages, buttons and messages in each language.  Nothing
 else of Inno Setup is in multifariousInstaller: none of its programs and none of its source code.  multifariousInstaller
 is not Inno Setup, and is not made or endorsed by Inno Setup's authors.
+
+
+.NET
+----
+
+Files:    the .NET runtime and its libraries.  They are compiled into mic.exe and multifariousInstaller.Engine.exe,
+          and so into every installer, which is a copy of the engine.  Beside the application they are files of their
+          own, where it was published with them
+From:     .NET 10, https://dotnet.microsoft.com/
+Licence:  the MIT licence, in DotNet\LICENSE.TXT
+
+Copyright (c) .NET Foundation and Contributors. All rights reserved.
+
+.NET includes work by others, which is listed with its licences in DotNet\THIRD-PARTY-NOTICES.TXT.

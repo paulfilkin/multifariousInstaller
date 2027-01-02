@@ -3,7 +3,7 @@
   "setUp": "2026-12-30",
   "language": "dotnet",
   "options": {
-    "releaseWorkflow": true,
+    "releaseWorkflow": false,
     "codeQl": false,
     "discussions": false,
     "reviewRequired": true,

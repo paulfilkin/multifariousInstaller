@@ -38,17 +38,20 @@
   </ItemGroup>
 
   <!-- Every installer is a copy of the setup engine, which the application looks for beside itself, as the
-       command-line compiler does (TDD 7.3).  Publishing the application publishes the engine too and puts it there,
-       so one command gives a folder that compiles.  A build that is not a publish has none, and the engine switch
-       on the command line names one (TDD 9.2). -->
+       command-line compiler does (TDD 7.3).  Publishing the application publishes that compiler, mic.exe, which
+       publishes the engine, and puts both there with the licences, so one command gives the whole product: the folder
+       a release is made from (TDD 13).  A build that is not a publish has neither, and the engine switch on the
+       command line names an engine (TDD 9.2).  It is a dotnet publish of its own, as the compiler's of the engine is:
+       it restores what it publishes, and takes none of the switches this one was given. -->
   <PropertyGroup>
-    <EngineProject>..\engine\multifariousInstaller.Engine.csproj</EngineProject>
-    <EnginePublished>..\engine\bin\$(Configuration)\net10.0-windows\win-x64\publish\multifariousInstaller.Engine.exe</EnginePublished>
+    <CompilerProject>..\cli\multifariousInstaller.Cli.csproj</CompilerProject>
+    <CompilerPublished>..\cli\bin\$(Configuration)\net10.0\win-x64\publish\</CompilerPublished>
   </PropertyGroup>
 
-  <Target Name="PublishTheEngineBesideTheProgram" AfterTargets="Publish">
-    <MSBuild Projects="$(EngineProject)" Targets="Publish" Properties="Configuration=$(Configuration)" />
-    <Copy SourceFiles="$(EnginePublished)" DestinationFolder="$(PublishDir)" />
+  <Target Name="PublishTheCompilerBesideTheProgram" AfterTargets="Publish">
+    <Exec Command="&quot;$(NetCoreRoot)dotnet&quot; publish &quot;$(CompilerProject)&quot; -c $(Configuration) --nologo" StandardOutputImportance="High" />
+    <Copy SourceFiles="$(CompilerPublished)mic.exe;$(CompilerPublished)multifariousInstaller.Engine.exe;$(CompilerPublished)LICENSE" DestinationFolder="$(PublishDir)" />
+    <Copy SourceFiles="$(CompilerPublished)DotNet\LICENSE.TXT;$(CompilerPublished)DotNet\THIRD-PARTY-NOTICES.TXT" DestinationFolder="$(PublishDir)DotNet\" />
   </Target>
 
   <!-- Every interface string is in Resources\Strings.resx; the Strings class is generated at build, into obj. -->

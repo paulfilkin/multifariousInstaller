@@ -48,9 +48,23 @@
     <EnginePublished>..\engine\bin\$(Configuration)\net10.0-windows\win-x64\publish\multifariousInstaller.Engine.exe</EnginePublished>
   </PropertyGroup>
 
+  <!-- A dotnet publish of its own, which restores the engine as well: publishing one project restores no other, and a
+       restore and a publish in this same run can use what was restored before. -->
   <Target Name="PublishTheEngineBesideTheProgram" AfterTargets="Publish">
-    <MSBuild Projects="$(EngineProject)" Targets="Publish" Properties="Configuration=$(Configuration)" />
+    <Exec Command="&quot;$(NetCoreRoot)dotnet&quot; publish &quot;$(EngineProject)&quot; -c $(Configuration) --nologo" StandardOutputImportance="High" />
     <Copy SourceFiles="$(EnginePublished)" DestinationFolder="$(PublishDir)" />
+  </Target>
+
+  <!-- The licences go with the programs (TDD 11): multifariousInstaller's own, and .NET's with its notices, since
+       NativeAOT puts .NET's code into this program and the engine.  .NET's come from the package it was published
+       with, so they are always that version's. -->
+  <Target Name="PutTheLicencesBesideTheProgram" AfterTargets="Publish">
+    <ItemGroup>
+      <_DotNetPack Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.NuGetPackageId)' == 'Microsoft.NETCore.App.Runtime.win-x64'" />
+    </ItemGroup>
+    <Error Condition="'@(_DotNetPack)' == ''" Text="The package .NET's licence is copied from was not found." />
+    <Copy SourceFiles="..\LICENSE" DestinationFolder="$(PublishDir)" />
+    <Copy SourceFiles="%(_DotNetPack.PackageDirectory)\LICENSE.TXT;%(_DotNetPack.PackageDirectory)\THIRD-PARTY-NOTICES.TXT" DestinationFolder="$(PublishDir)DotNet\" />
   </Target>
 
 </Project>
