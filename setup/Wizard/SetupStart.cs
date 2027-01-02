@@ -183,7 +183,7 @@ public static class SetupStart
     {
         log.Line($"{kind} started: {program}");
         log.Line("Command line: " + (line.Arguments.Count > 0 ? string.Join(" ", line.Arguments.Select(Shown)) : "(none)"));
-        log.Line($"Account: {Environment.UserName}, {(Environment.IsPrivilegedProcess ? "elevated" : "not elevated")}");
+        log.Line($"Account: {Native.AccountName()}, {(Environment.IsPrivilegedProcess ? "elevated" : "not elevated")}");
         log.Line($"Windows: {Environment.OSVersion.Version}");
     }
 

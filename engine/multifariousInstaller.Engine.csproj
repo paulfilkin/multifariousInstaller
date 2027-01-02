@@ -36,6 +36,14 @@
     <StackTraceSupport>false</StackTraceSupport>
   </PropertyGroup>
 
+  <!-- No library is loaded from the folder the engine is run from (TDD 5.4).  The linker's setting has Windows take
+       what the program links to from its system folder alone (0x800), before any of the engine's code runs.  BCrypt is
+       linked to like the rest: .NET would otherwise load it itself, and looks in the program's folder first. -->
+  <ItemGroup>
+    <LinkerArg Include="/DEPENDENTLOADFLAG:0x800" />
+    <DirectPInvoke Include="BCrypt" />
+  </ItemGroup>
+
   <!-- The setup library: the engine reads its installer's data with it (TDD 7.2). -->
   <ItemGroup>
     <ProjectReference Include="..\setup\multifariousInstaller.Setup.csproj" />

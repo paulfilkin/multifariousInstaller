@@ -1,5 +1,9 @@
 using System.Runtime.InteropServices;
 
+// Every function declared in the engine is looked for in Windows' system folder alone, never in the folder the engine is
+// run from (TDD 5.4).  The setup library has the same.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace MultifariousInstaller.Engine;
 
 /// <summary>
@@ -41,6 +45,14 @@ internal static unsafe partial class Win32
 
     [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int MessageBox(nint owner, string text, string caption, uint type);
+
+    /// <summary>Look for a library in Windows' system folder alone.</summary>
+    public const uint LoadLibrarySearchSystem32 = 0x800;
+
+    /// <summary>Where this program looks from now on for a library asked for by name alone, by Windows' own code too.
+    /// 0 is failure.</summary>
+    [LibraryImport("kernel32.dll")]
+    public static partial int SetDefaultDllDirectories(uint directories);
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW")]
     public static partial nint GetModuleHandle(nint moduleName);

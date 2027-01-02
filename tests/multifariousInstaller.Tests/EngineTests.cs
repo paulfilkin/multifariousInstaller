@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 using MultifariousInstaller.Setup.Compile;
 using MultifariousInstaller.Setup.Install;
 using MultifariousInstaller.Setup.Package;
@@ -628,6 +630,112 @@ public class EngineTests
             Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallEntry.KeyPath(id), throwOnMissingSubKey: false);
         }
     }
+
+    /// <summary>The Windows libraries the published engine and Windows' own code under it load, or may load, in setup
+    /// and the uninstaller, without those Windows never looks for beside a program.  Listed from runs on Windows 11
+    /// (2 January 2027).  A library the engine comes to use is added here.</summary>
+    private static readonly string[] Libraries =
+    [
+        "apphelp", "bcrypt", "cfgmgr32", "comctl32", "coremessaging", "coreuicomponents", "cryptbase", "cryptsp", "cscapi",
+        "dbghelp", "dpapi", "dui70", "duser", "dwmapi", "dwrite", "edputil", "explorerframe", "iconcodecservice", "icu", "icuuc",
+        "iertutil", "iphlpapi", "kernel.appcore", "linkinfo", "mpr", "ncrypt", "netutils", "ntmarta", "ntshrui", "oleacc",
+        "profapi", "propsys", "rsaenh", "rstrtmgr", "secur32", "srvcli", "sspicli", "sxs", "textinputframework", "textshaping",
+        "urlmon", "userenv", "uxtheme", "version", "virtdisk", "windows.fileexplorer.common", "windows.storage", "windowscodecs",
+        "winmm", "winsta", "wintypes", "wtsapi32",
+    ];
+
+    /// <summary>
+    /// The published engine beside libraries that aren't Windows' own (TDD 5.4).  A library that ends
+    /// the program loading it stands beside the installer under each name in <see cref="Libraries"/>, so an engine that
+    /// took one, for itself or through Windows' own code, would end with an error.  It is run with
+    /// <c>/CHECK</c>, <c>/CHECKPAGES</c>, silently, silently over that installation, and as the uninstaller with the
+    /// same libraries beside it.  It is a real installation, as the silent ones above are: its uninstall entry is in
+    /// the registry of whoever runs the test, and the test removes it whatever happens.
+    /// </summary>
+    [Fact]
+    public void ThePublishedEngine_LoadsNoLibrary_FromTheFolderItIsRunFrom()
+    {
+        var engine = Environment.GetEnvironmentVariable(Variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(engine), $"{Variable} is not set.");
+        Assert.True(File.Exists(engine), $"{Variable} names '{engine}', which is not there.");
+
+        using var test = TestInstaller.Empty();
+        var id = "multifariousInstaller.Tests." + Guid.NewGuid().ToString("N");
+        var temporary = Directory.CreateDirectory(test.Path("Temp")).FullName;
+        var app = test.Path("App");
+        test.Write("Notes.txt", "notes");
+        var script = test.Write("Libraries.iss", $$"""
+            [Setup]
+            AppId={{id}}
+            AppName=Sample Notes Libraries
+            AppVersion=1.2.3
+            DefaultDirName={autopf}\{{id}}
+            DefaultGroupName=Sample Notes Libraries
+            ArchitecturesInstallIn64BitMode=x64compatible
+            PrivilegesRequired=lowest
+            OutputDir=Output
+            OutputBaseFilename=SampleNotesLibraries
+
+            [Files]
+            Source: "Notes.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+            [Icons]
+            Name: "{app}\Sample Notes"; Filename: "{app}\Notes.txt"
+            """);
+        var result = test.Compile(script, change: request => request with { Engine = engine! });
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        var installer = result.Installer!;
+
+        // An engine that took one of them would have Windows show a message box and wait: the mode, which a program
+        // started from here takes too, has it end with the error instead.
+        var mode = SetErrorMode(FailCriticalErrors | NoOpenFileErrorBox | NoFaultErrorBox);
+        try
+        {
+            Plant(Path.GetDirectoryName(installer)!);
+            Assert.Equal(0, Check(installer));
+            Assert.Equal(0, Run(installer, $"/CHECKPAGES=\"{test.Path("Pages")}\"", temporary));
+            Assert.Equal(0, Run(installer, $"/SILENT /SUPPRESSMSGBOXES /DIR=\"{app}\"", temporary));
+            Assert.Equal(0, Run(installer, $"/SILENT /SUPPRESSMSGBOXES /DIR=\"{app}\"", temporary));
+            Assert.True(File.Exists(Path.Combine(app, "Sample Notes.lnk")));
+
+            Plant(app);
+            Assert.Equal(0, Run(Path.Combine(app, "unins000.exe"), "/SILENT /SUPPRESSMSGBOXES", temporary));
+            Assert.False(File.Exists(Path.Combine(app, "Notes.txt")));
+            using (var entry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(UninstallEntry.KeyPath(id))) Assert.Null(entry);
+            Assert.True(Deletable(Path.Combine(Assert.Single(Copies(temporary)), "unins000.exe")), "The copy did not end.");
+        }
+        finally
+        {
+            SetErrorMode(mode);
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallEntry.KeyPath(id), throwOnMissingSubKey: false);
+        }
+
+        static void Plant(string folder)
+        {
+            var library = EndingLibrary();
+            foreach (var name in Libraries) File.WriteAllBytes(Path.Combine(folder, name + ".dll"), library);
+        }
+    }
+
+    /// <summary>A small Windows library, changed so that its first instruction ends the program loading it.  One with
+    /// nothing in it would not do: where Windows' own code loads a library that is no use, it can go on without it.</summary>
+    private static byte[] EndingLibrary()
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "msimg32.dll"));
+        using var reader = new PEReader(new MemoryStream(bytes));
+        var start = reader.PEHeaders.PEHeader!.AddressOfEntryPoint;
+        var section = reader.PEHeaders.SectionHeaders[reader.PEHeaders.GetContainingSectionIndex(start)];
+
+        // mov ecx, 7; int 29h: Windows ends the program at once, and no code in it can catch that.
+        byte[] end = [0xB9, 0x07, 0x00, 0x00, 0x00, 0xCD, 0x29];
+        end.CopyTo(bytes, start - section.VirtualAddress + section.PointerToRawData);
+        return bytes;
+    }
+
+    private const uint FailCriticalErrors = 0x0001, NoFaultErrorBox = 0x0002, NoOpenFileErrorBox = 0x8000;
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
 
     /// <summary>
     /// The published engine with a script's code (TDD 4.6): the sample <c>Code.iss</c>, given an id, a registry key

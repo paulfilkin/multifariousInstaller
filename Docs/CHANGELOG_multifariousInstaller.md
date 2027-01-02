@@ -49,6 +49,8 @@ scripts of multifarious's own projects.  It runs on Windows 10 and 11, x64.
   with the monitor, and works from the keyboard and with a screen reader.
 - It installs for one person or for all users.  Setup asks Windows for administrator rights when it needs them, and asks
   who to install for where the script allows it.
+- Setup and the uninstaller load Windows' libraries from Windows' own folder alone, never from the folder they are run
+  from, such as a downloads folder.
 - It installs silently with Inno Setup's switches, `/SILENT`, `/VERYSILENT`, `/SUPPRESSMSGBOXES`, `/DIR`, `/GROUP`,
   `/TASKS`, `/MERGETASKS` and the others `/HELP` lists, and ends with its exit codes.  `/LOG` writes a log, and a silent
   installation that fails leaves one without being asked.
