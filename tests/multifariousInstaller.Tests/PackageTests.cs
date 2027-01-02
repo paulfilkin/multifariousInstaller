@@ -231,6 +231,22 @@ public class PackageTests
         Assert.ThrowsAny<IOException>(() => ContentsList.Read(bytes[..^3]));
     }
 
+    [Fact]
+    public void AnUninstallersSignature_ComesBackFromTheContentsList_AsItWent_AndCutShortIsNotRead()
+    {
+        var script = ScriptReader.Read(Path.Combine(TestScript.Samples, "Minimal.iss")).Script!;
+        var signature = new ProgramSignature([1, 2, 3, 4], [5, 6, 7, 8, 9, 10, 11, 12], [.. Enumerable.Range(0, 1000).Select(i => (byte)(i * 7))]);
+        var bytes = ContentsList.Write(new PackageContents(script, [], [], [], []) { UninstallerSignature = signature });
+
+        var read = ContentsList.Read(bytes).UninstallerSignature!;
+
+        Assert.Equal(signature.Checksum, read.Checksum);
+        Assert.Equal(signature.Entry, read.Entry);
+        Assert.Equal(signature.Added, read.Added);
+        Assert.Throws<EndOfStreamException>(() => ContentsList.Read(bytes[..^1]));
+        Assert.Null(ContentsList.Read(ContentsList.Write(new PackageContents(script, [], [], [], []))).UninstallerSignature);
+    }
+
     [Theory]
     [InlineData(@"C:\work\sample\Sample.iss", @"C:\work\sample", "Sample.iss")]
     [InlineData(@"C:\work\sample\Parts\Tasks.iss", @"C:\work\sample", @"Parts\Tasks.iss")]

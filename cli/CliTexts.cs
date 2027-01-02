@@ -25,8 +25,12 @@ internal static class CliTexts
           --define=<name>[=<value>]  --output-dir=<folder>  --output-filename=<name>
           --quiet  --quiet-progress  --help
 
-        Exit codes: 0 an installer was made, 1 the command line can't be used or the compiler failed,
-        2 the script doesn't compile.
+        For an uninstaller with a signature, in two runs with the signing between them:
+          --write-uninstaller=<file>   Writes the uninstaller alone, to be signed
+          --signed-uninstaller=<file>  Makes the installer with the uninstaller that was signed
+
+        Exit codes: 0 an installer was made or the uninstaller written, 1 the command line can't be used
+        or the compiler failed, 2 the script doesn't compile or the signed uninstaller can't be used.
         """;
 
     public const string SeeUsage = "mic /? lists the switches.";
@@ -55,6 +59,10 @@ internal static class CliTexts
     public const string AName = "a name";
     public const string AFolder = "a folder";
     public const string AFileName = "a file name";
+    public const string AFile = "a file";
+
+    public const string BothUninstallers =
+        "--write-uninstaller and --signed-uninstaller are for two runs: write the uninstaller, sign it, then make the installer with it.";
 
     public static string UnknownSwitch(string argument) => $"{argument}: this switch is not known.";
 

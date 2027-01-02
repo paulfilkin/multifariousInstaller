@@ -5,7 +5,7 @@ namespace MultifariousInstaller.Cli;
 /// <summary>The command-line compiler's exit codes (TDD 7.3), which are those of Inno Setup's.</summary>
 internal static class ExitCode
 {
-    /// <summary>An installer was made, or <c>/?</c> printed the switches.</summary>
+    /// <summary>An installer was made, the uninstaller was written to be signed, or <c>/?</c> printed the switches.</summary>
     public const int Made = 0;
 
     /// <summary>The command line can't be used, the setup engine isn't there, or the compiler itself failed.</summary>
@@ -67,6 +67,8 @@ internal static class CompilerRun
             CompilerFolder = compilerFolder,
             OutputFolder = line.OutputFolder,
             OutputName = line.OutputName,
+            WriteUninstaller = line.WriteUninstaller,
+            SignedUninstaller = line.SignedUninstaller,
         };
 
         // The lines are the library's, which the application shows too.  Here each goes to one output or the other,

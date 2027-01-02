@@ -33,6 +33,10 @@ The folder it makes is `cli\bin\Release\net10.0\win-x64\publish\`.  Point a buil
 | `/Q` | `--quiet` | Prints errors only |
 | `/Qp` | `--quiet-progress` | Prints errors and progress |
 | `/?` | `--help` | Prints the switches and compiles nothing |
+| | `--write-uninstaller=<file>` | Writes the script's uninstaller to the file, to be signed, and makes no installer |
+| | `--signed-uninstaller=<file>` | Makes the installer with the uninstaller that was signed |
+
+The last two are `mic.exe`'s own, and are explained under [Signing](#signing).
 
 - A short form starts with `/` or `-`, in any case, with its value straight after it: `/DAppVersion=1.2.3`, `-oReleases`.
 - A long form starts with `--`, in lower case, with its value after `=`.
@@ -55,8 +59,37 @@ mic /DAppVersion=1.2.3 /OReleases /FSampleNotes-1.2.3 SampleNotes.iss
 
 - A script named without its folder is in the folder `mic` was started in.
 - What the script names, its files, its icon and its included files, is found from the script's own folder, wherever `mic` was started.
-- An output folder that is not a full path is taken from the folder `mic` was started in.
+- An output folder that is not a full path is taken from the folder `mic` was started in, and so is an uninstaller's file.
 - An output name is taken as it is and `.exe` is added, so `/FSetup.exe` makes `Setup.exe.exe`.
+
+## Signing
+
+`mic.exe` signs nothing.  Sign the installer after it is made, with the tool that signs your programs.
+
+That leaves the uninstaller, `unins000.exe`, which setup writes when it installs.  To have it signed too, compile in two runs and sign in between:
+
+1. Write the uninstaller to a file.  Every check of a compile is made, and no installer is.
+
+   ```powershell
+   mic --write-uninstaller=Signing\unins000.exe SampleNotes.iss
+   ```
+
+2. Sign `Signing\unins000.exe`.
+3. Make the installer with it.
+
+   ```powershell
+   mic --signed-uninstaller=Signing\unins000.exe SampleNotes.iss
+   ```
+
+4. Sign the installer.
+
+Setup then installs the file you signed, byte for byte, and the copy the uninstaller runs from the temporary folder is the same file.  The installer grows by the size of the signature, a few kilobytes.
+
+- **Give both runs the same switches**, and run them on the same computer with the same `mic.exe`.  The uninstaller has the script's icon and version details in it, so a new version needs a new one.
+- **A file that doesn't fit is refused**, with exit code 2 and no installer: one that isn't there, one with no signature, and one that isn't this script's and this setup engine's uninstaller in everything but its signature.
+- **Whether Windows trusts the signature is not checked.**  Check that with the tool that signs.
+- **The setup engine can be signed** as well.  Its signature is left out of the installers made from it.
+- The application can't do this.  It makes installers whose uninstaller is not signed.
 
 ## What it prints
 
@@ -68,7 +101,7 @@ Compressing: 100 %
 Installer: C:\Work\Sample\Output\SampleNotesSetup.exe (3,581,357 bytes, 0.2 s)
 ```
 
-`Compressing` is printed each time the compressing passes another tenth.
+`Compressing` is printed each time the compressing passes another tenth.  With `--write-uninstaller` nothing is compressed, and the last line is `Uninstaller:` with that file.
 
 To its error output, the script's errors together and then how many there were:
 
@@ -86,9 +119,9 @@ An error is `file(line): message`, or `file: message` for one about a file as a 
 
 | Code | Meaning |
 |---|---|
-| 0 | An installer was made, or `/?` printed the switches |
+| 0 | An installer was made, the uninstaller was written, or `/?` printed the switches |
 | 1 | The command line can't be used, the setup engine is not beside the program, or the compiler itself failed |
-| 2 | The script doesn't compile, the script isn't there, or Ctrl+C stopped the compile |
+| 2 | The script doesn't compile, the script isn't there, the signed uninstaller can't be used, or Ctrl+C stopped the compile |
 
 With exit code 2 no installer is left, whole or part.  An installer from an earlier compile is left as it was.
 

@@ -165,7 +165,7 @@ Not built yet:
 - **Restarting Windows** at the end of an installation.
 - **A settings window** in the application, and interface languages other than English.
 
-An installer made here is not signed.  Sign it after it is built, as you would any other program.
+An installer made here is not signed.  Sign it after it is built, as you would any other program.  Its uninstaller can be signed too, with two switches of `mic.exe`: see [Signing](Docs/Compiling%20from%20the%20command%20line.md#signing).
 
 Bugs and ideas are welcome as [issues](https://github.com/paulfilkin/multifariousInstaller/issues/new/choose), and pull requests that follow [Contributing](CONTRIBUTING.md).  To report a security problem, see [Security](SECURITY.md).
 

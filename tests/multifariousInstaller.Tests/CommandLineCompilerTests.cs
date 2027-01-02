@@ -91,6 +91,23 @@ public class CommandLineTests
     public void TheOutputName_IsTakenInEveryForm(string argument) =>
         Assert.Equal("Notes-2.0", Line(argument, "Notes.iss").OutputName);
 
+    /// <summary>This compiler's own two switches, for a signed uninstaller, which have a long form only.</summary>
+    [Fact]
+    public void TheUninstallersFile_IsTaken_ToWriteOrToUse()
+    {
+        var write = Line(@"--write-uninstaller=Signing\Notes uninstaller.exe", "Notes.iss");
+        Assert.Equal((@"Signing\Notes uninstaller.exe", null), (write.WriteUninstaller, write.SignedUninstaller));
+
+        var use = Line("Notes.iss", "--signed-uninstaller=First.exe", "--signed-uninstaller=Second.exe");
+        Assert.Equal((null, "Second.exe"), (use.WriteUninstaller, use.SignedUninstaller));
+
+        var neither = Line("Notes.iss");
+        Assert.Equal((null, null), (neither.WriteUninstaller, neither.SignedUninstaller));
+
+        Assert.Equal("--write-uninstaller and --signed-uninstaller are for two runs: write the uninstaller, sign it, then make the installer with it.",
+            Wrong("--write-uninstaller=a.exe", "--signed-uninstaller=b.exe", "Notes.iss"));
+    }
+
     [Theory]
     [InlineData("/Q", false)]
     [InlineData("/q", false)]
@@ -205,6 +222,10 @@ public class CommandLineTests
     [InlineData("/F", "a file name")]
     [InlineData("--output-filename", "a file name")]
     [InlineData("--output-filename= ", "a file name")]
+    [InlineData("--write-uninstaller", "a file")]
+    [InlineData("--write-uninstaller=", "a file")]
+    [InlineData("--signed-uninstaller", "a file")]
+    [InlineData("--signed-uninstaller= ", "a file")]
     public void ASwitchWithoutWhatItNeeds_IsNamed(string argument, string needs) =>
         Assert.Equal($"{argument}: this needs {needs} after it.", Wrong(argument, "Notes.iss"));
 
@@ -431,7 +452,7 @@ public class CompilerRunTests
         NoInstaller(test);
 
         var usage = string.Join('\n', ran.Output);
-        foreach (var form in (string[])["/D<name>[=<value>]", "/O<folder>", "/F<name>", "/Q ", "/Qp ", "/? ", "--define=", "--output-dir=", "--output-filename=", "--quiet ", "--quiet-progress", "--help", "Exit codes: 0", "1 the command line", "2 the script"])
+        foreach (var form in (string[])["/D<name>[=<value>]", "/O<folder>", "/F<name>", "/Q ", "/Qp ", "/? ", "--define=", "--output-dir=", "--output-filename=", "--quiet ", "--quiet-progress", "--help", "--write-uninstaller=<file>", "--signed-uninstaller=<file>", "Exit codes: 0", "1 the command line", "2 the script"])
             Assert.Contains(form, usage);
     }
 
@@ -459,6 +480,55 @@ public class CompilerRunTests
         Assert.Equal(2, ran.ExitCode);
         Assert.Empty(ran.Output);
         Assert.Equal(["Cancelled. No installer is made."], ran.Errors);
+        NoInstaller(test);
+
+        var uninstaller = RunWith(TestInstaller.StandInEngine, cancelled: true, "/Q", "--write-uninstaller=" + test.Path("unins000.exe"), test.Script);
+
+        Assert.Equal(2, uninstaller.ExitCode);
+        Assert.Equal(["Cancelled. No uninstaller is written."], uninstaller.Errors);
+        NoInstaller(test);
+    }
+
+    [Fact]
+    public void AnUninstaller_IsWritten_Signed_AndUsed_InTwoRuns()
+    {
+        using var test = TestInstaller.Sample();
+        var file = test.Path(@"Signing\unins000.exe");
+
+        var written = Run("--write-uninstaller=" + file, test.Script);
+        Assert.Equal(0, written.ExitCode);
+        Assert.Empty(written.Errors);
+        Assert.Equal(2, written.Output.Length);
+        Assert.Equal($"Compiling {test.Script}", written.Output[0]);
+        var bytes = new FileInfo(file).Length.ToString("N0", CultureInfo.InvariantCulture);
+        Assert.Matches($@"^Uninstaller: {Regex.Escape(file)} \({bytes} bytes, \d+\.\d s\)$", written.Output[1]);
+        Assert.False(File.Exists(test.SampleInstaller));
+
+        // Not signed yet: an error about the file, which has no line, and no installer.
+        var unsigned = Run("--signed-uninstaller=" + file, test.Script);
+        Assert.Equal(2, unsigned.ExitCode);
+        Assert.Equal([$"{file}: The uninstaller has no signature. Sign it, then make the installer with it.", "1 error. No installer is made."], unsigned.Errors);
+        Assert.False(File.Exists(test.SampleInstaller));
+
+        TestSignature.SignFile(file);
+        var made = Run("/Q", "--signed-uninstaller=" + file, test.Script);
+        Assert.Equal(0, made.ExitCode);
+        Assert.Empty(made.Output);
+        Assert.Empty(made.Errors);
+        Assert.True(File.Exists(test.SampleInstaller));
+    }
+
+    [Fact]
+    public void AnUninstaller_ThatIsNotWritten_HasItsErrors_AndExitCode2()
+    {
+        using var test = WithDefined();
+        File.Delete(test.Path(@"Files\Notes.txt"));
+
+        var ran = Run("/Q", "--write-uninstaller=" + test.Path("unins000.exe"), test.Path("Defined.iss"));
+
+        Assert.Equal(2, ran.ExitCode);
+        Assert.Equal(2, ran.Errors.Length);
+        Assert.Equal("1 error. No uninstaller is written.", ran.Errors[1]);
         NoInstaller(test);
     }
 }
@@ -506,6 +576,17 @@ public class PublishedCompilerTests
         Assert.Empty(relative.Errors);
         Assert.True(File.Exists(Path.Combine(elsewhere, @"Built\Named.exe")));
         Assert.False(File.Exists(test.SampleInstaller));
+
+        // The uninstaller written to be signed, then the installer made with it, each file named from the folder the
+        // compiler was started in.  The engine reads the installer's data back with the signature in it.
+        var written = Start(compiler!, elsewhere, @"--write-uninstaller=Signing\unins000.exe", test.Script);
+        Assert.Equal(0, written.ExitCode);
+        var uninstaller = Path.Combine(elsewhere, @"Signing\unins000.exe");
+        Assert.StartsWith($"Uninstaller: {uninstaller} (", written.Output[^1]);
+        Assert.Equal(0, Start(uninstaller, elsewhere, "/CHECK").ExitCode);
+        TestSignature.SignFile(uninstaller);
+        Assert.Equal(0, Start(compiler!, elsewhere, "/Q", "/O.", "/FWithSigned", @"--signed-uninstaller=Signing\unins000.exe", test.Script).ExitCode);
+        Assert.Equal(0, Start(Path.Combine(elsewhere, "WithSigned.exe"), elsewhere, "/CHECK").ExitCode);
 
         // A script that doesn't compile: its error on the error output, with its file and line.
         var wrong = test.Write("Wrong.iss", File.ReadAllText(test.Script).Replace("AppVersion=1.2.3", "NoSuchDirective=1"));

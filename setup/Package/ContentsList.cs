@@ -9,7 +9,11 @@ internal readonly record struct PackageBlock(int CompressedLength, int Length);
 
 /// <summary>What an installer's contents list holds (TDD 7.2).</summary>
 internal sealed record PackageContents(ScriptModel Script, IReadOnlyList<Language> Languages,
-    IReadOnlyList<PackagedFile> Files, IReadOnlyList<PackagedFolder> Folders, IReadOnlyList<PackageBlock> Blocks);
+    IReadOnlyList<PackagedFile> Files, IReadOnlyList<PackagedFolder> Folders, IReadOnlyList<PackageBlock> Blocks)
+{
+    /// <summary>The uninstaller's signature, or null when the installer was made without a signed one.</summary>
+    public ProgramSignature? UninstallerSignature { get; init; }
+}
 
 /// <summary>
 /// Writes an installer's contents list and reads it back, field by field in one fixed order, with no reflection, so
@@ -160,6 +164,16 @@ internal static class ContentsList
             writer.Write(block.Length);
         }
 
+        var signature = contents.UninstallerSignature;
+        writer.Write(signature is not null);
+        if (signature is not null)
+        {
+            writer.Write(signature.Checksum);
+            writer.Write(signature.Entry);
+            writer.Write(signature.Added.Length);
+            writer.Write(signature.Added);
+        }
+
         writer.Flush();
         return stream.ToArray();
     }
@@ -220,9 +234,12 @@ internal static class ContentsList
             new PackagedFile(r.ReadInt32(), r.ReadString(), r.ReadInt64(), new DateTime(r.ReadInt64(), DateTimeKind.Utc)));
         var folders = ReadList(reader, static r => new PackagedFolder(r.ReadInt32(), r.ReadString()));
         var blocks = ReadList(reader, static r => new PackageBlock(r.ReadInt32(), r.ReadInt32()));
+        var signature = reader.ReadBoolean()
+            ? new ProgramSignature(ReadBytes(reader, PeImage.ChecksumLength), ReadBytes(reader, PeImage.EntryLength), ReadBytes(reader, ReadCount(reader)))
+            : null;
 
         if (reader.BaseStream.Position != reader.BaseStream.Length) throw new InvalidDataException("The contents list has more in it than it should.");
-        return new PackageContents(script, languages, packagedFiles, folders, blocks);
+        return new PackageContents(script, languages, packagedFiles, folders, blocks) { UninstallerSignature = signature };
     }
 
     /// <summary>
@@ -306,6 +323,12 @@ internal static class ContentsList
     {
         var count = reader.ReadInt32();
         return count >= 0 ? count : throw new InvalidDataException("A count in the contents list is below zero.");
+    }
+
+    private static byte[] ReadBytes(BinaryReader reader, int count)
+    {
+        var bytes = reader.ReadBytes(count);
+        return bytes.Length == count ? bytes : throw new EndOfStreamException("The contents list ends inside the uninstaller's signature.");
     }
 
     private static List<T> ReadList<T>(BinaryReader reader, Func<BinaryReader, T> one)

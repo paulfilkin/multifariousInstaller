@@ -213,10 +213,10 @@ internal static class ScriptErrors
         new("MI713", new Origin(engine, 0), "The setup engine, which every installer is made from, was not found.");
 
     public static ScriptError EngineNotUsable(string engine) =>
-        new("MI714", new Origin(engine, 0), "This is not the setup engine: it is not a Windows program, or it has something after its image.");
+        new("MI714", new Origin(engine, 0), "This is not the setup engine: it is not a Windows program, or it has something after its image that is not a signature.");
 
-    public static ScriptError ResourcesNotSet(string installer, string reason) =>
-        new("MI715", new Origin(installer, 0), $"The installer's icon and version details could not be set. {reason}");
+    public static ScriptError ResourcesNotSet(string program, string reason) =>
+        new("MI715", new Origin(program, 0), $"The program's icon and version details could not be set. {reason}");
 
     public static ScriptError OutputNotWritten(string installer, string reason) =>
         new("MI716", new Origin(installer, 0), $"The installer could not be written. {reason}");
@@ -226,6 +226,21 @@ internal static class ScriptErrors
 
     public static ScriptError PreviousPrivilegesWithConstants(Origin at) =>
         new("MI718", at, "AppId has a constant in it and PrivilegesRequiredOverridesAllowed allows dialog, so setup can't look for an earlier installation before it asks. Add UsePreviousPrivileges=no.");
+
+    public static ScriptError SignedUninstallerNotRead(string uninstaller, string reason) =>
+        new("MI719", new Origin(uninstaller, 0), $"The signed uninstaller could not be read. {reason}");
+
+    public static ScriptError UninstallerNotSigned(string uninstaller) =>
+        new("MI720", new Origin(uninstaller, 0), "The uninstaller has no signature. Sign it, then make the installer with it.");
+
+    public static ScriptError UninstallerDiffers(string uninstaller) =>
+        new("MI721", new Origin(uninstaller, 0), "This is not the uninstaller of this script and this setup engine: more than its signature is different. Write the uninstaller again, sign it, then make the installer with it.");
+
+    public static ScriptError UninstallerNotWritten(string uninstaller, string reason) =>
+        new("MI722", new Origin(uninstaller, 0), $"The uninstaller could not be written. {reason}");
+
+    public static ScriptError UninstallerOverOther(string uninstaller) =>
+        new("MI723", new Origin(uninstaller, 0), "The uninstaller can't be written over this file: it is the script, a file the script installs, the setup engine or the installer.");
 
     // [Code] (TDD 4.6)
 

@@ -666,12 +666,13 @@ public static class Installer
                 }
             }
 
-            // The uninstaller is this setup's own program, without the installer's data.
+            // The uninstaller is this setup's own program, without the installer's data.  An installer made with a
+            // signed uninstaller has its signature, and the two together are the file that was signed.
             SaveFile(Path.Combine(appFolder, UninstallerName), written =>
             {
                 using var setup = new FileStream(request.SetupProgram, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 using var output = new FileStream(written, FileMode.Create, FileAccess.Write, FileShare.None);
-                if (!PeImage.CopyImage(setup, output)) throw new InstallException(Text("SetupFileCorrupt"));
+                if (!PeImage.CopyImage(setup, output, request.Package.UninstallerSignature)) throw new InstallException(Text("SetupFileCorrupt"));
             });
             Log($"Saved the uninstaller {Path.Combine(appFolder, UninstallerName)}");
 

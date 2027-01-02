@@ -2,6 +2,12 @@
 
 ## 0.1.0 - unreleased
 
+- An installer can carry a signed uninstaller.  `mic --write-uninstaller=<file>` writes the script's uninstaller to be
+  signed, and `mic --signed-uninstaller=<file>` makes the installer with it: setup installs the file that was signed,
+  byte for byte.  A file with no signature, or that isn't the uninstaller of the script and the setup engine, stops the
+  compile.  Before, `unins000.exe` never had a signature, even where the installer did.
+- A setup engine that is signed can be compiled with.  Its signature is left out of the installer.  Before, the
+  compiler refused it.
 - With administrator rights, the uninstaller's copy and a script's `{tmp}` are in folders made in Windows' own
   temporary folder, which only administrators and the system can write to.  Before, they were in the person's temporary
   folder, where a program without the rights could have replaced what was about to run with them.

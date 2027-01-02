@@ -17,7 +17,8 @@ internal enum Printing
 /// What a command line asks of the compiler (TDD 7.3).  The switches are the ones Inno Setup's help gives for its
 /// command-line compiler: a short form after <c>/</c> or <c>-</c>, in any case, with its value straight after it, and
 /// a long form after <c>--</c>, in lower case, with its value after <c>=</c>.  A switch of Inno Setup's that isn't
-/// supported is refused by name, never passed over.
+/// supported is refused by name, never passed over.  The two for a signed uninstaller are this compiler's own, and have
+/// a long form only.
 /// </summary>
 /// <param name="Script">The script as it was written, or null when only <c>/?</c> was given.</param>
 /// <param name="Defines">Names defined before the script is read.  A name given twice has its later value, and a name
@@ -29,6 +30,12 @@ internal enum Printing
 internal sealed record CommandLine(string? Script, IReadOnlyDictionary<string, string> Defines, string? OutputFolder,
     string? OutputName, Printing Printing, bool Help)
 {
+    /// <summary>A file to write the script's uninstaller to, to be signed.  No installer is made.</summary>
+    public string? WriteUninstaller { get; init; }
+
+    /// <summary>The script's uninstaller once it is signed, to make the installer with.</summary>
+    public string? SignedUninstaller { get; init; }
+
     /// <summary>Reads a command line: what it asks for, or what is wrong with it.  One of the two is null.</summary>
     public static (CommandLine? Line, string? Wrong) Read(IReadOnlyList<string> arguments)
     {
@@ -39,7 +46,12 @@ internal sealed record CommandLine(string? Script, IReadOnlyDictionary<string, s
         }
 
         if (reader.Script is null && !reader.Help) return (null, CliTexts.NoScript);
-        return (new CommandLine(reader.Script, reader.Defines, reader.OutputFolder, reader.OutputName, reader.Printing, reader.Help), null);
+        if (reader.WriteUninstaller is not null && reader.SignedUninstaller is not null) return (null, CliTexts.BothUninstallers);
+        return (new CommandLine(reader.Script, reader.Defines, reader.OutputFolder, reader.OutputName, reader.Printing, reader.Help)
+        {
+            WriteUninstaller = reader.WriteUninstaller,
+            SignedUninstaller = reader.SignedUninstaller,
+        }, null);
     }
 
     private sealed class Reader
@@ -48,6 +60,8 @@ internal sealed record CommandLine(string? Script, IReadOnlyDictionary<string, s
         public readonly Dictionary<string, string> Defines = new(StringComparer.OrdinalIgnoreCase);
         public string? OutputFolder;
         public string? OutputName;
+        public string? WriteUninstaller;
+        public string? SignedUninstaller;
         public Printing Printing;
         public bool Help;
 
@@ -113,6 +127,8 @@ internal sealed record CommandLine(string? Script, IReadOnlyDictionary<string, s
                 case "--define": return Define(argument, value ?? "");
                 case "--output-dir": return Folder(argument, value ?? "");
                 case "--output-filename": return Name(argument, value ?? "");
+                case "--write-uninstaller": return File(argument, value, ref WriteUninstaller);
+                case "--signed-uninstaller": return File(argument, value, ref SignedUninstaller);
                 case "--quiet" when value is null: Printing = Printing.Errors; return null;
                 case "--quiet-progress" when value is null: Printing = Printing.Progress; return null;
                 case "--help" when value is null: Help = true; return null;
@@ -155,6 +171,13 @@ internal sealed record CommandLine(string? Script, IReadOnlyDictionary<string, s
         {
             if (string.IsNullOrWhiteSpace(value)) return CliTexts.NeedsValue(argument, CliTexts.AFileName);
             OutputName = value;
+            return null;
+        }
+
+        private static string? File(string argument, string? value, ref string? file)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return CliTexts.NeedsValue(argument, CliTexts.AFile);
+            file = value;
             return null;
         }
     }

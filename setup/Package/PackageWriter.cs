@@ -21,12 +21,13 @@ internal static class PackageWriter
     private readonly record struct Block(byte[] Buffer, int Length, int RawLength);
 
     /// <param name="output">The copy of the engine, at its end.</param>
+    /// <param name="signature">The uninstaller's signature, or null when there is none.</param>
     /// <param name="progress">Told how many of the files' bytes are compressed so far, never fewer than before.</param>
     /// <exception cref="SourceFileException">A source file could not be read, or changed since it was found.</exception>
     /// <exception cref="OperationCanceledException">Cancelled.</exception>
     public static void Write(Stream output, ScriptModel script, IReadOnlyList<Language> languages,
-        IReadOnlyList<SourceFile> files, IReadOnlyList<PackagedFolder> folders, Action<long>? progress,
-        CancellationToken cancellation)
+        IReadOnlyList<SourceFile> files, IReadOnlyList<PackagedFolder> folders, ProgramSignature? signature,
+        Action<long>? progress, CancellationToken cancellation)
     {
         var start = output.Position;
         Span<byte> heading = stackalloc byte[PackageFormat.HeadingLength];
@@ -37,7 +38,10 @@ internal static class PackageWriter
         cancellation.ThrowIfCancellationRequested();
 
         var contents = PackageFormat.Compress(ContentsList.Write(
-            new PackageContents(script, languages, files.Select(file => file.Packaged).ToList(), folders, blocks)));
+            new PackageContents(script, languages, files.Select(file => file.Packaged).ToList(), folders, blocks)
+            {
+                UninstallerSignature = signature,
+            }));
         output.Write(contents);
         hash.AppendData(contents);
 
