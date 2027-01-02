@@ -98,7 +98,7 @@ public static class UninstallEntry
             (AppPath, request.AppFolder),
             ("InstallLocation", request.AppFolder.TrimEnd('\\') + "\\"),
             (IconGroup, request.GroupName),
-            (User, Environment.UserName),
+            (User, Native.AccountName()),
             (Selected, string.Join(",", tasks.Where(Ticked))),
             (Deselected, string.Join(",", tasks.Where(task => !Ticked(task)))),
             (LanguageName, request.Language.Name),

@@ -24,6 +24,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Before anything else: an installer is run from a downloads folder, where anybody's file can be, so what is
+        // loaded from here on comes from Windows' system folder alone (TDD 5.4).  What is loaded before this line is
+        // the project file's part.
+        Win32.SetDefaultDllDirectories(Win32.LoadLibrarySearchSystem32);
+
         var line = SetupCommandLine.Parse(args);
         var state = Open(out var package);
         using (package)

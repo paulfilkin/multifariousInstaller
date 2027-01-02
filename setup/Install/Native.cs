@@ -1,13 +1,17 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
+// Every function declared in the library is looked for in Windows' system folder alone, never in the folder the program is
+// run from (TDD 5.4).
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace MultifariousInstaller.Setup.Install;
 
 /// <summary>
 /// The Windows functions an installation calls (TDD 5.2): the folders .NET has no name for, a file's version, COM for
-/// shortcuts, the notice that file associations changed, and a folder's owner and permissions.  Declared with
-/// LibraryImport, which writes the marshalling at build time.  A function that reports success as a BOOL returns an
-/// int here: zero is failure.
+/// shortcuts, the notice that file associations changed, a folder's owner and permissions, and the account's
+/// name.  Declared with LibraryImport, which writes the marshalling at build time.  A function that reports success as
+/// a BOOL returns an int here: zero is failure.
 /// </summary>
 internal static unsafe partial class Native
 {
@@ -153,6 +157,24 @@ internal static unsafe partial class Native
 
     [LibraryImport("kernel32.dll")]
     public static partial nint LocalFree(nint memory);
+
+    /// <summary>The longest account name Windows has, with the zero after it.</summary>
+    private const int AccountNameLength = 257;
+
+    [LibraryImport("advapi32.dll", EntryPoint = "GetUserNameW", SetLastError = true)]
+    private static partial int GetUserName(char* name, ref uint length);
+
+    /// <summary>
+    /// The name of the account this program runs as, or nothing where Windows gives none.  Not
+    /// <c>Environment.UserName</c>, which gives the same name but brings in <c>secur32.dll</c>, and through that
+    /// <c>sspicli.dll</c> from the folder the program is run from (TDD 5.4).
+    /// </summary>
+    public static string AccountName()
+    {
+        var length = (uint)AccountNameLength;
+        var name = stackalloc char[AccountNameLength];
+        return GetUserName(name, ref length) != 0 ? new string(name) : "";
+    }
 
     /// <summary>The text Windows has for one of its error codes, in Windows' language.</summary>
     public static string ErrorText(int code) => Marshal.GetPInvokeErrorMessage(code).Trim();
