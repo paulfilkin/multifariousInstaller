@@ -48,6 +48,10 @@ public sealed record CompileResult(string? Installer, IReadOnlyList<ScriptError>
     /// (<see cref="CompileRequest.WriteUninstaller"/>).</summary>
     public string? Uninstaller { get; init; }
 
+    /// <summary>What the script leaves out that the installer is made without (TDD 7.1).  They stop nothing, and are
+    /// given beside errors too.  A script that can't be read has none.</summary>
+    public IReadOnlyList<ScriptError> Warnings { get; init; } = [];
+
     public bool Succeeded => Installer is not null || Uninstaller is not null;
 }
 
@@ -84,8 +88,26 @@ public static class SetupCompiler
 
         var read = ScriptReader.Read(request.Script, request.Defines);
         if (read.Script is null) return new CompileResult(null, read.Errors);
-        var script = read.Script;
+        return Compile(request, read.Script, progress, cancellation) with { Warnings = Warnings(read.Script) };
+    }
 
+    /// <summary>What to tell of a script that compiles: a detail the installer goes without because the script
+    /// doesn't set it.</summary>
+    private static List<ScriptError> Warnings(ScriptModel script)
+    {
+        var warnings = new List<ScriptError>();
+
+        // One with a constant in it is set, though it gives no company name (VersionDetails).
+        var publisher = script.Setup.GetValueOrDefault("AppPublisher");
+        if (publisher is null || publisher.Value.Trim().Length == 0)
+            warnings.Add(ScriptErrors.NoPublisher(publisher?.Origin ?? new Origin(script.File, 0)));
+
+        return warnings;
+    }
+
+    private static CompileResult Compile(CompileRequest request, ScriptModel script, IProgress<CompileProgress>? progress,
+        CancellationToken cancellation)
+    {
         var compilerFolder = request.CompilerFolder ?? AppContext.BaseDirectory;
         var loaded = SetupLanguages.Load(script, compilerFolder);
 
@@ -316,17 +338,19 @@ public static class SetupCompiler
     }
 
     /// <summary>
-    /// The installer's version details, with Inno Setup's defaults (its help, read 31 December 2026): the description
-    /// is <c>AppName</c> followed by "Setup", the version 0.0.0.0, the company <c>AppPublisher</c>, the copyright
+    /// The installer's version details, with Inno Setup's defaults (its help, read 31 December 2026) but for the
+    /// version: the description is <c>AppName</c> followed by "Setup", the company <c>AppPublisher</c>, the copyright
     /// <c>AppCopyright</c>, the product <c>AppName</c> and the product's version <c>AppVersion</c>.  A directive that
     /// holds a constant gives an empty text, because a constant has no value until setup runs.
+    /// <para>The version is <c>VersionInfoVersion</c>.  Without it Inno Setup has 0.0.0.0; here it is <c>AppVersion</c>
+    /// where that is numbers alone, with all four written, and 0.0.0.0 where it isn't (TDD 7.1).</para>
     /// </summary>
     private static byte[] VersionDetails(ScriptModel script)
     {
-        var versionText = script.Directive("VersionInfoVersion")?.Trim() is { Length: > 0 } written ? written : "0.0.0.0";
-        var numbers = new ushort[4];
-        var parts = versionText.Split('.');
-        for (var i = 0; i < parts.Length && i < 4; i++) numbers[i] = ushort.TryParse(parts[i], out var number) ? number : (ushort)0;
+        var versionText = script.Directive("VersionInfoVersion")?.Trim() is { Length: > 0 } written ? written
+            : script.Directive("AppVersion")?.Trim() is { } application && SetupDirectives.IsVersion(application) ? string.Join('.', Numbers(application))
+            : "0.0.0.0";
+        var numbers = Numbers(versionText);
 
         var appName = Plain(script.Directive("AppName"));
         var appVersion = Plain(script.Directive("AppVersion"));
@@ -341,6 +365,15 @@ public static class SetupCompiler
             new("ProductName", appName),
             new("ProductVersion", appVersion.Length > 0 ? appVersion : versionText),
         ]);
+    }
+
+    /// <summary>A version's four numbers, with zeros for the ones it leaves out.</summary>
+    private static ushort[] Numbers(string version)
+    {
+        var numbers = new ushort[4];
+        var parts = version.Split('.');
+        for (var i = 0; i < parts.Length && i < 4; i++) numbers[i] = ushort.TryParse(parts[i], out var number) ? number : (ushort)0;
+        return numbers;
     }
 
     /// <summary>A directive's value when it holds no constant, otherwise nothing.</summary>

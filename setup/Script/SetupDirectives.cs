@@ -95,6 +95,14 @@ public static class SetupDirectives
     /// <summary>Whether a value is one a <c>yes</c> or <c>no</c> directive takes.</summary>
     internal static bool IsYesOrNo(string value) => Has(Yes, value.Trim()) || Has(No, value.Trim());
 
+    /// <summary>Whether a value is a version of Windows' kind: one to four numbers from 0 to 65535, with full stops
+    /// between them.</summary>
+    internal static bool IsVersion(string value)
+    {
+        var parts = value.Split('.');
+        return parts.Length <= 4 && parts.All(part => part.All(char.IsAsciiDigit) && ushort.TryParse(part, out _));
+    }
+
     /// <summary>Adds an error when the directive isn't supported, or its value isn't.</summary>
     /// <param name="uses">Takes each <c>{cm:Name}</c> in the value (<see cref="Constants.Check"/>).</param>
     internal static void Check(string name, string value, Origin at, List<ScriptError> errors,
@@ -132,8 +140,7 @@ public static class SetupDirectives
                 break;
 
             case Kind.Version:
-                var parts = value.Split('.');
-                if (parts.Length > 4 || parts.Any(part => !ushort.TryParse(part, out _) || part.Any(c => !char.IsAsciiDigit(c))))
+                if (!IsVersion(value))
                     errors.Add(ScriptErrors.DirectiveValue(at, name, value, "up to four numbers from 0 to 65535, such as 1.2.3.0"));
                 break;
 

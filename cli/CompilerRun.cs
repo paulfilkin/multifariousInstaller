@@ -17,8 +17,8 @@ internal static class ExitCode
 
 /// <summary>
 /// One run of the command-line compiler (TDD 7.3): reads the command line, compiles the script with the library's
-/// compiler, and prints as it goes.  Progress and the installer go to the output, and errors to the error output, a
-/// script's as <c>file(line): message</c> lines.  The lines of a compile are the library's
+/// compiler, and prints as it goes.  Progress, warnings and the installer go to the output, and errors to the error
+/// output, a script's as <c>file(line): message</c> lines.  The lines of a compile are the library's
 /// (<see cref="CompileOutput"/>), so the application shows the same.
 /// </summary>
 internal static class CompilerRun

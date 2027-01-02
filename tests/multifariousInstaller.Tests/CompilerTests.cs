@@ -210,7 +210,7 @@ public class CompilerTests
     }
 
     [Fact]
-    public void VersionDetails_NotSet_AreInnoSetupsDefaults()
+    public void VersionDetails_NotSet_AreInnoSetupsDefaults_ButForTheVersion()
     {
         using var test = TestInstaller.Empty();
         test.Write("Note.txt", "A note.");
@@ -218,12 +218,95 @@ public class CompilerTests
 
         var details = FileVersionInfo.GetVersionInfo(test.Compiled(script));
 
-        Assert.Equal("0.0.0.0", details.FileVersion);
-        Assert.Equal((0, 0, 0, 0), (details.FileMajorPart, details.FileMinorPart, details.FileBuildPart, details.FilePrivatePart));
+        // Inno Setup has 0.0.0.0.
+        Assert.Equal("1.2.3.0", details.FileVersion);
+        Assert.Equal((1, 2, 3, 0), (details.FileMajorPart, details.FileMinorPart, details.FileBuildPart, details.FilePrivatePart));
+        Assert.Equal((1, 2, 3, 0), (details.ProductMajorPart, details.ProductMinorPart, details.ProductBuildPart, details.ProductPrivatePart));
         Assert.Equal("1.2.3", details.ProductVersion);
         Assert.Equal("Sample Notes Setup", details.FileDescription);
         Assert.Equal("", details.CompanyName);
         Assert.Equal("", details.LegalCopyright);
+    }
+
+    [Theory]
+    [InlineData("AppVersion=7", "7.0.0.0")]
+    [InlineData("AppVersion=1.5", "1.5.0.0")]
+    [InlineData("AppVersion=1.2.3.4", "1.2.3.4")]
+    [InlineData("AppVersion=0.65535.0", "0.65535.0.0")]
+    [InlineData("AppVersion=2027.01.02", "2027.1.2.0")]
+
+    // Not a version of Windows' kind, so the version is what Inno Setup has.
+    [InlineData("AppVersion=1.65536", "0.0.0.0")]
+    [InlineData("AppVersion=1.2.3.4.5", "0.0.0.0")]
+    [InlineData("AppVersion=1.2.3-beta", "0.0.0.0")]
+    [InlineData("AppVersion=v1.2", "0.0.0.0")]
+    [InlineData("AppVersion=1..2", "0.0.0.0")]
+    [InlineData("AppVersion=-1.2", "0.0.0.0")]
+    [InlineData("AppVersion={param:Version|1.2}", "0.0.0.0")]
+    [InlineData("AppVerName=Sample Notes 1.2.3", "0.0.0.0")]
+
+    // The script's own comes first, and is kept as it is written.
+    [InlineData("AppVersion=1.2.3\r\nVersionInfoVersion=4.5", "4.5")]
+    [InlineData("AppVersion=1.2.3-beta\r\nVersionInfoVersion=1.2.3.0", "1.2.3.0")]
+    public void TheFileVersion_IsVersionInfoVersion_ElseAppVersionWhereThatIsNumbers(string directives, string expected)
+    {
+        using var test = TestInstaller.Empty();
+        var script = test.Write("Sample.iss", Setup.Replace("AppVersion=1.2.3", directives));
+
+        var details = FileVersionInfo.GetVersionInfo(test.Compiled(script));
+
+        Assert.Equal(expected, details.FileVersion);
+        var numbers = expected.Split('.').Select(int.Parse).Concat([0, 0, 0]).Take(4);
+        Assert.Equal(numbers, [details.FileMajorPart, details.FileMinorPart, details.FileBuildPart, details.FilePrivatePart]);
+        Assert.Equal(numbers, [details.ProductMajorPart, details.ProductMinorPart, details.ProductBuildPart, details.ProductPrivatePart]);
+    }
+
+    // A script with no publisher: a warning, and an installer all the same
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("AppPublisher=", 6)]
+    public void NoPublisher_IsAWarning_AndTheInstallerIsMade(string directive, int line)
+    {
+        using var test = TestInstaller.Empty();
+        var script = test.Write("Sample.iss", Setup.TrimEnd() + "\r\n" + directive);
+
+        var result = test.Compile(script);
+
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        Assert.Empty(result.Errors);
+        var warning = Assert.Single(result.Warnings);
+        Assert.Equal("MI724", warning.Id);
+        Assert.Contains("AppPublisher", warning.Message);
+        Assert.Equal(script, warning.Origin.File);
+        Assert.Equal(line, warning.Origin.Line);
+        Assert.Equal("", FileVersionInfo.GetVersionInfo(result.Installer!).CompanyName);
+    }
+
+    [Theory]
+    [InlineData("AppPublisher=Example Works")]
+    [InlineData("AppPublisher={param:Publisher|Example Works}")]
+    public void APublisher_EvenOneWithAConstant_GivesNoWarning(string directive)
+    {
+        using var test = TestInstaller.Empty();
+
+        var result = test.Compile(test.Write("Sample.iss", Setup.TrimEnd() + "\r\n" + directive));
+
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        Assert.Empty(result.Warnings);
+    }
+
+    [Theory]
+    [InlineData("Minimal.iss", true)]
+    [InlineData("Compile.iss", false)]
+    [InlineData("Install.iss", false)]
+    public void TheSamples_HaveAWarning_WhereTheyHaveNoPublisher(string sample, bool warned)
+    {
+        // The samples' files are not all there, so this one's errors are beside the warning.
+        using var test = TestInstaller.Empty();
+        var script = test.Write(sample, File.ReadAllText(Path.Combine(TestScript.Samples, sample)));
+
+        Assert.Equal(warned ? ["MI724"] : [], test.Compile(script).Warnings.Select(warning => warning.Id));
     }
 
     [Fact]

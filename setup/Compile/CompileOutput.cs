@@ -20,6 +20,10 @@ public enum OutputKind
     /// taken.</summary>
     Uninstaller,
 
+    /// <summary>Something the script leaves out that the installer is made without, as
+    /// <c>file(line): Warning: message</c>.</summary>
+    Warning,
+
     /// <summary>One error in the script, as <c>file(line): message</c>.</summary>
     Error,
 
@@ -29,7 +33,7 @@ public enum OutputKind
 }
 
 /// <summary>A line of a compile's output.  <see cref="Error"/> is the script error an <see cref="OutputKind.Error"/>
-/// line is for, with its file and line.</summary>
+/// line is for, or the warning an <see cref="OutputKind.Warning"/> line is for, with its file and line.</summary>
 public readonly record struct OutputLine(OutputKind Kind, string Text, ScriptError? Error = null)
 {
     /// <summary>Whether a command-line compiler writes the line to its error output.</summary>
@@ -61,6 +65,9 @@ public sealed record CompileRun(CompileEnd End, string? Installer, IReadOnlyList
 {
     /// <summary>The uninstaller's path, when that was written in place of an installer.</summary>
     public string? Uninstaller { get; init; }
+
+    /// <summary>The script's warnings, whether it compiles or not.</summary>
+    public IReadOnlyList<ScriptError> Warnings { get; init; } = [];
 }
 
 /// <summary>
@@ -92,12 +99,14 @@ public static class CompileOutput
     public static string NotMade(int errors, bool uninstaller = false) =>
         (errors == 1 ? "1 error. " : $"{errors} errors. ") + (uninstaller ? NoUninstaller : NoInstaller);
 
+    public static string Warning(ScriptError warning) => (warning with { Message = "Warning: " + warning.Message }).ToString();
+
     public static string Failed(string reason) => $"The compiler failed. {reason}";
 
     /// <summary>
-    /// Compiles, and gives each line of the output as it comes: the script, the compressing at each tenth, then the
-    /// installer, or every error and how many there were.  Where the uninstaller is asked for in place of an installer,
-    /// nothing is compressed, and the uninstaller's line comes last.
+    /// Compiles, and gives each line of the output as it comes: the script, the compressing at each tenth, the
+    /// warnings, then the installer, or every error and how many there were.  Where the uninstaller is asked for in
+    /// place of an installer, nothing is compressed, and the uninstaller's line comes last.
     /// </summary>
     /// <param name="line">Given each line.  The lines for the compressing come from the threads doing the work, one
     /// at a time; the others from the thread that called.</param>
@@ -133,21 +142,23 @@ public static class CompileOutput
             return new CompileRun(CompileEnd.Failed, null, []);
         }
 
+        foreach (var warning in result.Warnings) line(new OutputLine(OutputKind.Warning, Warning(warning), warning));
+
         if (!result.Succeeded)
         {
             foreach (var error in result.Errors) line(new OutputLine(OutputKind.Error, error.ToString(), error));
             line(new OutputLine(OutputKind.Problem, NotMade(result.Errors.Count, uninstaller)));
-            return new CompileRun(CompileEnd.NotCompiled, null, result.Errors);
+            return new CompileRun(CompileEnd.NotCompiled, null, result.Errors) { Warnings = result.Warnings };
         }
 
         if (result.Uninstaller is not null)
         {
             line(new OutputLine(OutputKind.Uninstaller, Written(result.Uninstaller, new FileInfo(result.Uninstaller).Length, taken.Elapsed)));
-            return new CompileRun(CompileEnd.Made, null, []) { Uninstaller = result.Uninstaller };
+            return new CompileRun(CompileEnd.Made, null, []) { Uninstaller = result.Uninstaller, Warnings = result.Warnings };
         }
 
         line(new OutputLine(OutputKind.Installer, Made(result.Installer!, new FileInfo(result.Installer!).Length, taken.Elapsed)));
-        return new CompileRun(CompileEnd.Made, result.Installer, []);
+        return new CompileRun(CompileEnd.Made, result.Installer, []) { Warnings = result.Warnings };
     }
 
     /// <summary>

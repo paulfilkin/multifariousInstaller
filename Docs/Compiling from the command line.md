@@ -103,6 +103,12 @@ Installer: C:\Work\Sample\Output\SampleNotesSetup.exe (3,581,357 bytes, 0.2 s)
 
 `Compressing` is printed each time the compressing passes another tenth.  With `--write-uninstaller` nothing is compressed, and the last line is `Uninstaller:` with that file.
 
+A script with no `AppPublisher` has a warning just before the last line.  The installer is made and the exit code is 0:
+
+```
+C:\Work\Sample\SampleNotes.iss: Warning: [Setup] has no AppPublisher. The installer's version details have no company name.
+```
+
 To its error output, the script's errors together and then how many there were:
 
 ```
@@ -113,7 +119,7 @@ C:\Work\Sample\SampleNotes.iss(34): The flag 'unticked' is not supported in [Tas
 
 An error is `file(line): message`, or `file: message` for one about a file as a whole.  Both outputs are UTF-8, and the texts are English.
 
-`/Q` prints nothing to the output.  `/Qp` prints the progress alone.
+`/Q` prints nothing to the output.  `/Qp` prints the progress alone.  Neither prints a warning.
 
 ## Exit codes
 
